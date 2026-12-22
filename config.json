@@ -1,0 +1,35 @@
+{
+  "cdp": {
+    "host": "127.0.0.1",
+    "port": 9222,
+    "autoProbePorts": [9222, 9223, 9229],
+    "reconnectIntervalMs": 3000,
+    "targetTitleMatch": "Antigravity"
+  },
+  "runtime": {
+    "showBadge": true,
+    "debug": false,
+    "watchFiles": false
+  },
+  "enabledUnits": [
+    "sidebar-tree"
+  ],
+  "units": {
+    "sidebar-tree": {
+      "enabled": true,
+      "debounceMs": 100,
+      "storageKey": "mavity:sidebar-tree:collapsed",
+      "defaultCollapsed": false,
+      "projectSeparators": ["-", "/", "_"],
+      "conversationPrefixPatterns": [
+        "^\\[([^\\]]+)\\]\\s*(.+)$",
+        "^《([^》]+)》\\s*[-–—:：/]?\\s*(.+)$"
+      ],
+      "conversationSeparators": ["/", " - "],
+      "enableProjectGrouping": true,
+      "enableConversationGrouping": true,
+      "minExplicitGroupSize": 1,
+      "minSeparatorGroupSize": 2
+    }
+  }
+}

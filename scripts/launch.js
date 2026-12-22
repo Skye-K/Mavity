@@ -1,0 +1,171 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { CDPClient } = require('../src/core/cdp-client');
+const { UnitLoader } = require('../src/core/unit-loader');
+const { Injector } = require('../src/core/injector');
+
+const ROOT_DIR = path.resolve(__dirname, '..');
+const CONFIG_PATH = path.join(ROOT_DIR, 'config.json');
+const UNITS_DIR = path.join(ROOT_DIR, 'src', 'units');
+
+function loadConfig() {
+  if (!fs.existsSync(CONFIG_PATH)) {
+    throw new Error(`Missing config.json at ${CONFIG_PATH}`);
+  }
+  return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+}
+
+function parseArgs(argv) {
+  const args = {
+    watch: false,
+    once: false,
+    port: null,
+    debug: false
+  };
+  for (let i = 2; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--watch' || arg === '-w') args.watch = true;
+    else if (arg === '--once') args.once = true;
+    else if (arg === '--debug' || arg === '-d') args.debug = true;
+    else if (arg === '--port' && argv[i + 1]) {
+      args.port = Number(argv[++i]);
+    }
+  }
+  return args;
+}
+
+async function run() {
+  const args = parseArgs(process.argv);
+  let config = loadConfig();
+
+  if (args.port) {
+    config.cdp = { ...(config.cdp || {}), port: args.port };
+  }
+  if (args.debug) {
+    config.runtime = { ...(config.runtime || {}), debug: true };
+  }
+
+  const watchMode = args.watch || Boolean(config.runtime?.watchFiles);
+  const reconnectIntervalMs = config.cdp?.reconnectIntervalMs || 3000;
+
+  let client = null;
+  let injector = null;
+  let shuttingDown = false;
+  let reconnectTimer = null;
+  let watchers = [];
+
+  async function mountAll() {
+    config = loadConfig();
+    if (args.port) config.cdp.port = args.port;
+    if (args.debug) config.runtime.debug = true;
+
+    const loader = new UnitLoader(UNITS_DIR, config);
+    const units = loader.loadAllUnits();
+
+    injector = new Injector(client, config);
+    const result = await injector.injectAll(units);
+
+    const activeNames = result.units.filter((u) => u.active).map((u) => u.name);
+    console.log(
+      `[Mavity] Injected runtime v${result.runtime.version} | Active units (${activeNames.length}/${result.units.length}): ${activeNames.join(', ') || 'none'}`
+    );
+  }
+
+  async function connectAndInject() {
+    if (shuttingDown) return;
+
+    client = new CDPClient(config.cdp);
+    try {
+      const { target, port } = await client.connect();
+      console.log(`[Mavity] Connected to Antigravity on port ${port}`);
+      console.log(`[Mavity] Target: "${target.title}" (${target.url})`);
+
+      await mountAll();
+
+      if (args.once) {
+        client.close();
+        process.exit(0);
+      }
+
+      client.on('close', ({ code }) => {
+        if (shuttingDown) return;
+        console.warn(`[Mavity] Connection closed (code=${code}). Reconnecting in ${reconnectIntervalMs}ms...`);
+        scheduleReconnect();
+      });
+
+      client.on('error', (err) => {
+        if (shuttingDown) return;
+        console.warn(`[Mavity] CDP error: ${err.message}`);
+      });
+    } catch (err) {
+      console.error(`[Mavity] Connection failed: ${err.message}`);
+      if (args.once) {
+        console.error(
+          '[Mavity] Tip: Launch Antigravity with --remote-debugging-port=9222 --remote-allow-origins=*'
+        );
+        process.exit(1);
+      }
+      console.log(`[Mavity] Retrying in ${reconnectIntervalMs}ms...`);
+      scheduleReconnect();
+    }
+  }
+
+  function scheduleReconnect() {
+    if (shuttingDown || reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connectAndInject();
+    }, reconnectIntervalMs);
+  }
+
+  function setupWatchers() {
+    if (!watchMode) return;
+    let debounce = null;
+    const triggerReload = (filename) => {
+      clearTimeout(debounce);
+      debounce = setTimeout(async () => {
+        if (!client || !client.connected) return;
+        console.log(`[Mavity] File changed (${filename}), hot-reloading...`);
+        try {
+          await mountAll();
+        } catch (err) {
+          console.error(`[Mavity] Hot-reload failed: ${err.message}`);
+        }
+      }, 250);
+    };
+
+    try {
+      const wUnits = fs.watch(UNITS_DIR, { recursive: true }, (_ev, filename) => {
+        if (filename) triggerReload(filename);
+      });
+      const wConfig = fs.watch(CONFIG_PATH, () => triggerReload('config.json'));
+      watchers.push(wUnits, wConfig);
+      console.log('[Mavity] Watch mode enabled (auto hot-reload on unit/config changes).');
+    } catch (err) {
+      console.warn(`[Mavity] File watcher unavailable: ${err.message}`);
+    }
+  }
+
+  function shutdown() {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    clearTimeout(reconnectTimer);
+    watchers.forEach((w) => { try { w.close(); } catch (_) {} });
+    if (client) client.close();
+    console.log('\n[Mavity] Disconnected.');
+    process.exit(0);
+  }
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  setupWatchers();
+  await connectAndInject();
+}
+
+run().catch((err) => {
+  console.error('[Mavity] Fatal error:', err);
+  process.exit(1);
+});

@@ -1,0 +1,17 @@
+{
+  "name": "mavity",
+  "version": "1.0.0",
+  "description": "Mavity — A modular enhancement toolkit for Antigravity",
+  "main": "scripts/launch.js",
+  "scripts": {
+    "start": "node scripts/launch.js",
+    "dev": "node scripts/launch.js --watch",
+    "inspect": "node scripts/inspect-dom.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
