@@ -17,14 +17,18 @@ if ($Uninstall) {
   exit 0
 }
 
-# Find node.exe
-$nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
-if (-not $nodeExe) {
-  $voltaRoot = Join-Path $env:LOCALAPPDATA 'Volta\tools\image\node'
-  if (Test-Path $voltaRoot) {
-    $latest = Get-ChildItem $voltaRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
-    if ($latest) { $nodeExe = Join-Path $latest.FullName 'node.exe' }
+# Find real node.exe (prefer actual Volta Node binary over shim so wscript.exe launches cleanly)
+$nodeExe = $null
+$voltaRoot = Join-Path $env:LOCALAPPDATA 'Volta\tools\image\node'
+if (Test-Path $voltaRoot) {
+  $latest = Get-ChildItem $voltaRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
+  if ($latest) {
+    $candidate = Join-Path $latest.FullName 'node.exe'
+    if (Test-Path $candidate) { $nodeExe = $candidate }
   }
+}
+if (-not $nodeExe) {
+  $nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
 }
 if (-not $nodeExe -or -not (Test-Path $nodeExe)) {
   throw 'Node.js not found. Please install Node.js >= 18 first.'
