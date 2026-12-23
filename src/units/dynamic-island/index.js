@@ -13,7 +13,8 @@ const DEFAULT_CONFIG = {
   pollIntervalMs: 1200,
   completedKeepMs: 15000,
   autoRotate: true,
-  anchorMode: 'auto' // 'auto' | 'chat' | 'window'
+  anchorMode: 'auto',      // 'auto' | 'chat' | 'window'
+  desktopMode: 'background' // 'background' | 'always' | 'off'
 };
 
 function escapeHtml(s) {
@@ -348,6 +349,42 @@ function mount(ctx) {
     }
   }
 
+  function resolveThemeColors() {
+    try {
+      const cs = window.getComputedStyle(document.documentElement);
+      const pick = (v, fb) => (cs.getPropertyValue(v) || '').trim() || fb;
+      return {
+        bg: pick('--sidebar', pick('--background', '#f4f6f0')),
+        fg: pick('--foreground', '#18241c'),
+        primary: pick('--primary', '#3e7a55'),
+        muted: pick('--muted-foreground', '#6e7c72')
+      };
+    } catch (_) {
+      return { bg: '#f4f6f0', fg: '#18241c', primary: '#3e7a55', muted: '#6e7c72' };
+    }
+  }
+
+  function pushDesktopIslandState() {
+    if (!cfg.bridgeUrl) return;
+    const tasksPayload = Array.from(tracked.values()).map((x) => ({
+      id: x.id,
+      title: x.title,
+      status: x.status,
+      subtext: x.subtext || '',
+      startedAt: x.startedAt || Date.now()
+    }));
+    fetch(cfg.bridgeUrl + '/api/island/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        desktopMode: cfg.desktopMode || 'background',
+        locale: ctx.locale || 'zh',
+        theme: resolveThemeColors(),
+        tasks: tasksPayload
+      })
+    }).catch(() => {});
+  }
+
   function pollAndUpdate() {
     updateAnchorPosition();
     const now = Date.now();
@@ -423,6 +460,7 @@ function mount(ctx) {
     }
 
     render();
+    pushDesktopIslandState();
   }
 
   function render() {
@@ -634,6 +672,7 @@ function mount(ctx) {
     carouselIdx++;
     triggerBump();
     render();
+    pushDesktopIslandState();
   });
 
   island.addEventListener('click', (ev) => {
@@ -658,6 +697,7 @@ function mount(ctx) {
     if (dock.contains(ev.target)) return;
     expanded = false;
     render();
+    pushDesktopIslandState();
   }
   function onKeyDown(ev) {
     if (ev.key === 'Escape' && expanded) {

@@ -53,6 +53,7 @@ function mount(ctx) {
     const diCfg = mavity.getUnitConfig('dynamic-island') || {};
     const diAutoRotate = diCfg.autoRotate !== false;
     const diAnchorMode = diCfg.anchorMode || 'auto';
+    const diDesktopMode = diCfg.desktopMode || 'background';
     const locSetting = getSavedLocaleSetting();
 
     const opt = (val, cur, label) =>
@@ -120,6 +121,14 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-seg-btn' + (diAnchorMode === 'window' ? ' mavity-active' : '') + '" data-di-anchor="window">' + t('anchorWindow') + '</button>' +
         '</div>' +
         '<div class="mavity-cc-field">' +
+          '<span>' + t('islandDesktop') + '</span>' +
+        '</div>' +
+        '<div class="mavity-cc-seg" style="margin-bottom:8px">' +
+          '<button type="button" class="mavity-cc-seg-btn' + (diDesktopMode === 'background' ? ' mavity-active' : '') + '" data-di-desktop="background">' + t('desktopBg') + '</button>' +
+          '<button type="button" class="mavity-cc-seg-btn' + (diDesktopMode === 'always' ? ' mavity-active' : '') + '" data-di-desktop="always">' + t('desktopAlways') + '</button>' +
+          '<button type="button" class="mavity-cc-seg-btn' + (diDesktopMode === 'off' ? ' mavity-active' : '') + '" data-di-desktop="off">' + t('desktopOff') + '</button>' +
+        '</div>' +
+        '<div class="mavity-cc-field">' +
           '<span>' + t('islandAutoRotate') + '</span>' +
           '<button type="button" class="mavity-cc-switch' + (diAutoRotate ? ' mavity-on' : '') + '" data-di-rotate="' + String(diAutoRotate) + '"></button>' +
         '</div>' +
@@ -163,6 +172,15 @@ function mount(ctx) {
       setOpen(false);
       if (!window.__MAVITY_ISLAND__) window.__MAVITY__.enable('dynamic-island');
       if (window.__MAVITY_ISLAND__) window.__MAVITY_ISLAND__.demo();
+      return;
+    }
+
+    const diDesktopBtn = ev.target.closest('[data-di-desktop]');
+    if (diDesktopBtn) {
+      window.__MAVITY__.updateUnitConfig('dynamic-island', {
+        desktopMode: diDesktopBtn.getAttribute('data-di-desktop')
+      });
+      renderPanel();
       return;
     }
 

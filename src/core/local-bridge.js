@@ -466,6 +466,41 @@ function startLocalBridge(config = {}) {
   reloadWatchedMarkdown(false);
   refreshMarkdownWatchers();
 
+  // Desktop Dynamic Island state + auto-managed Windows WPF overlay process
+  let islandSnapshot = {
+    updatedAt: 0,
+    desktopMode: (config.dynamicIsland && config.dynamicIsland.desktopMode) || 'background',
+    locale: 'zh',
+    theme: { bg: '#f4f6f0', fg: '#18241c', primary: '#3e7a55', muted: '#6e7c72' },
+    tasks: []
+  };
+  let desktopIslandProc = null;
+
+  function syncDesktopIslandProcess(mode) {
+    if (process.platform !== 'win32') return;
+    if (mode === 'off') {
+      if (desktopIslandProc && !desktopIslandProc.killed) {
+        try { desktopIslandProc.kill(); } catch (_) {}
+      }
+      desktopIslandProc = null;
+      return;
+    }
+    if (desktopIslandProc && !desktopIslandProc.killed) return;
+    const psScript = path.join(ROOT_DIR, 'scripts', 'desktop-island.ps1');
+    if (!fs.existsSync(psScript)) return;
+    try {
+      const child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', psScript, '-BridgePort', String(port)],
+        { detached: false, stdio: 'ignore', windowsHide: true }
+      );
+      child.on('exit', () => {
+        if (desktopIslandProc === child) desktopIslandProc = null;
+      });
+      desktopIslandProc = child;
+    } catch (_) {}
+  }
+
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -541,6 +576,27 @@ function startLocalBridge(config = {}) {
         const result = await syncThemeToPluginIframes(config.cdp, activeThemePayload);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, ...result }));
+      }
+
+      // --- Desktop Dynamic Island Relay Endpoints ---
+      if (req.method === 'POST' && pathname === '/api/island/state') {
+        const body = await readJsonBody(req);
+        const mode = ['background', 'always', 'off'].includes(body.desktopMode) ? body.desktopMode : 'background';
+        islandSnapshot = {
+          updatedAt: Date.now(),
+          desktopMode: mode,
+          locale: body.locale === 'en' ? 'en' : 'zh',
+          theme: body.theme && typeof body.theme === 'object' ? body.theme : islandSnapshot.theme,
+          tasks: Array.isArray(body.tasks) ? body.tasks : []
+        };
+        syncDesktopIslandProcess(mode);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+
+      if (req.method === 'GET' && pathname === '/api/island/state') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify(islandSnapshot));
       }
 
       // --- Calendar Sync Endpoints ---
@@ -800,6 +856,10 @@ function startLocalBridge(config = {}) {
       clearTimeout(mdDebounce);
       clearInterval(pluginThemeTimer);
       if (icloudTimer) clearInterval(icloudTimer);
+      if (desktopIslandProc && !desktopIslandProc.killed) {
+        try { desktopIslandProc.kill(); } catch (_) {}
+      }
+      desktopIslandProc = null;
       for (const w of fileWatchers.values()) { try { w.close(); } catch (_) {} }
       fileWatchers.clear();
       try { server.close(); } catch (_) {}
