@@ -2,6 +2,15 @@
 
 All notable changes to **Mavity** are documented in this file.
 
+## [1.5.0] - 2026-12-24
+### Added
+- **Desktop Dynamic Island (`scripts/desktop-island.ps1`)**: Frameless Windows WPF top-center overlay on the primary monitor with WWDC 2023 visual & 60fps spring-damping parity, seamless foreground/background hand-off choreography, Win32 occlusion anti-double-island detection, click-outside collapse, and 1-click jump directly into the clicked task conversation.
+- **WWDC 2023 In-App Dynamic Island Refinements**: Ultra-compact idle pill, strict concentric corners, 3-bar live equalizer waveform & semantic icons, exact-height spring expansion, Smart Auto / Chat / Window centering modes, persisted task timers, and historical quota-error filtering.
+- **Dynamic Wallpapers & Color Mode Switch (`theme-studio`)**: Hardware-decoded MP4/WebM video wallpapers via local HTTP Range streaming (with auto-pause on minimize), animated GIF support, built-in live presets (`Live Aurora`, `Live Matcha`, `Starlight Blue`, `Peach Xuan`), 2 new themes (`Obsidian Cobalt`, `Lavender Cream`), Auto/Light/Dark mode switch, and high-contrast dark-theme readability fixes.
+- **Quick Capture Target Routing (`quick-capture`)**: Bind & strictly verify a dedicated target conversation (with reload-safe delivery and custom theme-adaptive dropdown popover) so quick reminders never pollute active working chats.
+- **Calendar Sync Auto-Connect & LAN-Return Watchdog**: Auto-connects on Mavity startup, detects iPhone returning to home Wi-Fi (ARP) & PC sleep/wake to flush pending syncs, and refreshes dynamic LAN IPs.
+- **Auto-Attach Reliability & Licensing**: 5s in-page reload health check (`scripts/launch.js`), real Volta Node binary resolution (`scripts/install-autostart.ps1`), custom non-commercial `LICENSE`, and source copyright headers.
+
 ## [1.4.0] - 2026-12-23
 ### Added
 - **Zero-Flag Automatic CDP Discovery (`DevToolsActivePort`)**: Mavity now reads Antigravity's live `DevToolsActivePort` automatically across Windows, macOS, and Linux — survives account-switch restarts and works even when launching Antigravity normally without `--remote-debugging-port=9222`.
