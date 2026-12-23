@@ -238,6 +238,18 @@ const WALLPAPERS = [
     name: '水墨留白',
     type: 'gradient',
     css: 'radial-gradient(ellipse at 20% 85%, rgba(71, 85, 105, 0.28) 0%, transparent 55%), radial-gradient(ellipse at 82% 18%, rgba(148, 163, 184, 0.26) 0%, transparent 52%), linear-gradient(180deg, #f8fafc 0%, #eef2f6 52%, #e2e8f0 100%)'
+  },
+  {
+    id: 'live-aurora',
+    name: '动态极光',
+    type: 'live',
+    css: 'linear-gradient(-45deg, #0f172a, #1e1b4b, #0e7490, #065f46, #312e81)'
+  },
+  {
+    id: 'live-matcha',
+    name: '青岚流云',
+    type: 'live',
+    css: 'linear-gradient(-45deg, #e8f0e4, #cde0cc, #e6efe8, #b8d8c4, #f2f6ee)'
   }
 ];
 

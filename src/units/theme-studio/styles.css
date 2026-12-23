@@ -26,6 +26,33 @@
   transition: background-image 0.25s ease, filter 0.15s ease;
 }
 
+#mavity-wallpaper-layer .mavity-wp-media.mavity-wp-live {
+  background-size: 320% 320%;
+  animation: mavity-wp-drift 18s ease-in-out infinite;
+}
+
+@keyframes mavity-wp-drift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+#mavity-wallpaper-layer .mavity-wp-video {
+  position: absolute;
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  object-fit: cover;
+  filter: blur(var(--mavity-wp-blur, 0px));
+  transform: scale(1.03);
+  display: none;
+  pointer-events: none;
+}
+
+#mavity-wallpaper-layer .mavity-wp-video.mavity-wp-video-active {
+  display: block;
+}
+
 #mavity-wallpaper-layer .mavity-wp-scrim {
   position: absolute;
   inset: 0;

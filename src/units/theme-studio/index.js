@@ -29,6 +29,7 @@ function loadState(storageKey, cfg) {
     themeId: cfg.defaultTheme || 'native',
     wallpaperId: cfg.defaultWallpaper || 'none',
     customWallpaper: cfg.defaultCustomWallpaper || '',
+    customWallpaperType: 'image', // 'image' | 'video'
     glassOpacity: Number.isFinite(cfg.defaultGlassOpacity) ? cfg.defaultGlassOpacity : 0.82,
     blurPx: Number.isFinite(cfg.defaultBlurPx) ? cfg.defaultBlurPx : 0,
     scrimOpacity: Number.isFinite(cfg.defaultScrimOpacity) ? cfg.defaultScrimOpacity : 0.16
@@ -156,10 +157,23 @@ function mount(ctx) {
   if (!wpLayer) {
     wpLayer = document.createElement('div');
     wpLayer.id = 'mavity-wallpaper-layer';
-    wpLayer.innerHTML = '<div class="mavity-wp-media"></div><div class="mavity-wp-scrim"></div>';
+    wpLayer.innerHTML =
+      '<div class="mavity-wp-media"></div>' +
+      '<video class="mavity-wp-video" autoplay loop muted playsinline></video>' +
+      '<div class="mavity-wp-scrim"></div>';
     document.body.prepend(wpLayer);
   }
   const wpMedia = wpLayer.querySelector('.mavity-wp-media');
+  let wpVideo = wpLayer.querySelector('.mavity-wp-video');
+  if (!wpVideo) {
+    wpVideo = document.createElement('video');
+    wpVideo.className = 'mavity-wp-video';
+    wpVideo.autoplay = true;
+    wpVideo.loop = true;
+    wpVideo.muted = true;
+    wpVideo.playsInline = true;
+    wpLayer.insertBefore(wpVideo, wpLayer.querySelector('.mavity-wp-scrim'));
+  }
 
   // 2. Dynamic CSS variable stylesheet
   function setDynamicCss(cssText) {
@@ -176,35 +190,63 @@ function mount(ctx) {
     styleEl.textContent = cssText;
   }
 
-  function resolveWallpaperCss() {
+  function isVideoUrl(url) {
+    return /\.(mp4|webm|mov)(\?|#|$)/i.test(String(url || ''));
+  }
+
+  function resolveWallpaperInfo() {
     if (st.wallpaperId === 'custom' && st.customWallpaper) {
+      const isVid = st.customWallpaperType === 'video' || isVideoUrl(st.customWallpaper);
+      if (isVid) {
+        return { active: true, kind: 'video', src: st.customWallpaper };
+      }
       const escaped = st.customWallpaper.replace(/"/g, '\\"');
-      return 'url("' + escaped + '")';
+      return { active: true, kind: 'image', css: 'url("' + escaped + '")' };
     }
     const preset = WALLPAPERS.find((w) => w.id === st.wallpaperId);
-    if (!preset || preset.type === 'none') return 'none';
-    return preset.css;
+    if (!preset || preset.type === 'none') return { active: false, kind: 'none', css: 'none' };
+    return { active: true, kind: preset.type === 'live' ? 'live' : 'gradient', css: preset.css };
   }
 
   function applyThemeAndWallpaper() {
     const html = document.documentElement;
     const theme = THEMES.find((t) => t.id === st.themeId) || THEMES[0];
-    const wpCss = resolveWallpaperCss();
-    const hasWallpaper = wpCss !== 'none';
+    const wpInfo = resolveWallpaperInfo();
+    const hasWallpaper = wpInfo.active;
 
-    // Update wallpaper layer
+    // Update wallpaper layer (supports static image, animated GIF, live CSS gradient, and hardware-decoded MP4/WebM video)
     if (hasWallpaper) {
       html.setAttribute('data-mavity-wallpaper-active', 'true');
       wpLayer.classList.add('mavity-wp-active');
-      wpMedia.style.backgroundImage = wpCss;
       wpLayer.style.setProperty('--mavity-wp-blur', st.blurPx + 'px');
       const isDark = theme.mode === 'dark' || (theme.mode === 'auto' && detectNativeIsDark());
       const scrimRgb = isDark ? '0, 0, 0' : '255, 255, 255';
       wpLayer.style.setProperty('--mavity-wp-scrim', 'rgba(' + scrimRgb + ', ' + st.scrimOpacity + ')');
+
+      if (wpInfo.kind === 'video') {
+        wpMedia.style.backgroundImage = 'none';
+        wpMedia.classList.remove('mavity-wp-live');
+        if (wpVideo.getAttribute('data-src') !== wpInfo.src) {
+          wpVideo.setAttribute('data-src', wpInfo.src);
+          wpVideo.src = wpInfo.src;
+        }
+        wpVideo.classList.add('mavity-wp-video-active');
+        if (!document.hidden) {
+          wpVideo.play().catch(() => {});
+        }
+      } else {
+        wpVideo.classList.remove('mavity-wp-video-active');
+        wpVideo.pause();
+        wpMedia.style.backgroundImage = wpInfo.css;
+        wpMedia.classList.toggle('mavity-wp-live', wpInfo.kind === 'live');
+      }
     } else {
       html.removeAttribute('data-mavity-wallpaper-active');
       wpLayer.classList.remove('mavity-wp-active');
       wpMedia.style.backgroundImage = 'none';
+      wpMedia.classList.remove('mavity-wp-live');
+      wpVideo.classList.remove('mavity-wp-video-active');
+      wpVideo.pause();
     }
 
     // Build CSS variable overrides
@@ -302,7 +344,7 @@ function mount(ctx) {
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = 'image/*';
+  fileInput.accept = 'image/*,video/mp4,video/webm';
   fileInput.style.display = 'none';
 
   // Floating hover action over chat-generated images (non-destructive: lives on document.body)
@@ -532,6 +574,7 @@ function mount(ctx) {
       const url = input ? input.value.trim() : '';
       if (url) {
         st.customWallpaper = url;
+        st.customWallpaperType = isVideoUrl(url) ? 'video' : 'image';
         st.wallpaperId = 'custom';
         saveState(cfg.storageKey, st);
         applyThemeAndWallpaper();
@@ -542,6 +585,7 @@ function mount(ctx) {
         themeId: 'native',
         wallpaperId: 'none',
         customWallpaper: '',
+        customWallpaperType: 'image',
         glassOpacity: 0.82,
         blurPx: 0,
         scrimOpacity: 0.16
@@ -578,8 +622,33 @@ function mount(ctx) {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
     try {
+      const isVideo = /^video\//i.test(file.type) || isVideoUrl(file.name);
+      const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+
+      // Stream videos & animated GIFs to local bridge (no 5MB localStorage cap & preserves animation!)
+      if ((isVideo || isGif) && cfg.bridgeUrl) {
+        const res = await fetch(cfg.bridgeUrl + '/api/wallpaper/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': file.type || (isVideo ? 'video/mp4' : 'image/gif') },
+          body: file
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (data && data.ok && data.url) {
+          st.customWallpaper = data.url;
+          st.customWallpaperType = data.mediaType || (isVideo ? 'video' : 'image');
+          st.wallpaperId = 'custom';
+          saveState(cfg.storageKey, st);
+          applyThemeAndWallpaper();
+          renderPanel();
+          ctx.log('Applied dynamic wallpaper:', file.name);
+          return;
+        }
+      }
+
       const dataUrl = await readAndCompressImage(file);
       st.customWallpaper = dataUrl;
+      st.customWallpaperType = 'image';
       st.wallpaperId = 'custom';
       saveState(cfg.storageKey, st);
       applyThemeAndWallpaper();
@@ -589,6 +658,17 @@ function mount(ctx) {
       console.error('[Mavity][theme-studio] Failed to load local wallpaper:', err);
     }
   });
+
+  // Power-saving auto-pause for dynamic video wallpapers when window is minimized/hidden
+  function onVisibilityChange() {
+    if (!wpVideo.classList.contains('mavity-wp-video-active')) return;
+    if (document.hidden) {
+      wpVideo.pause();
+    } else {
+      wpVideo.play().catch(() => {});
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   function onDocumentClick(ev) {
     if (!panelOpen) return;
@@ -662,6 +742,8 @@ function mount(ctx) {
       clearTimeout(hideActionTimer);
       document.removeEventListener('click', onDocumentClick);
       document.removeEventListener('mouseover', onPointerOver, true);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      wpVideo.pause();
       fab.remove();
       panel.remove();
       fileInput.remove();

@@ -8,9 +8,9 @@ const MESSAGES = {
     close: 'Close',
     sectionThemes: 'Color Theme',
     sectionWallpapers: 'Wallpaper',
-    urlPlaceholder: 'Paste image URL...',
+    urlPlaceholder: 'Paste image or MP4/WebM URL...',
     apply: 'Apply',
-    uploadLocal: 'Upload Local Image',
+    uploadLocal: 'Upload Image / Video (MP4 · WebM · GIF)',
     detectedImages: 'From Current Chat',
     setAsWallpaper: 'Set as Wallpaper',
     wallpaperApplied: 'Wallpaper Applied',
@@ -31,7 +31,9 @@ const MESSAGES = {
     'wp.sunset-dune': 'Sunset Dune',
     'wp.sakura-breeze': 'Sakura Breeze',
     'wp.deep-ocean': 'Deep Ocean',
-    'wp.ink-wash': 'Ink Wash'
+    'wp.ink-wash': 'Ink Wash',
+    'wp.live-aurora': 'Live Aurora',
+    'wp.live-matcha': 'Live Matcha'
   },
   zh: {
     fabLabel: '主题',
@@ -40,9 +42,9 @@ const MESSAGES = {
     close: '关闭',
     sectionThemes: '配色主题',
     sectionWallpapers: '背景壁纸',
-    urlPlaceholder: '粘贴图片 URL...',
+    urlPlaceholder: '粘贴图片或动态视频 URL...',
     apply: '应用',
-    uploadLocal: '上传本地图片作为壁纸',
+    uploadLocal: '上传图片 / 动态壁纸 (MP4 · WebM · GIF)',
     detectedImages: '当前对话中检测到的图片',
     setAsWallpaper: '设为壁纸',
     wallpaperApplied: '已设为壁纸',
@@ -63,7 +65,9 @@ const MESSAGES = {
     'wp.sunset-dune': '落日沙丘',
     'wp.sakura-breeze': '樱落柔光',
     'wp.deep-ocean': '深海微光',
-    'wp.ink-wash': '水墨留白'
+    'wp.ink-wash': '水墨留白',
+    'wp.live-aurora': '动态极光',
+    'wp.live-matcha': '青岚流云'
   }
 };
 

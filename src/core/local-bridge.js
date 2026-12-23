@@ -33,6 +33,13 @@ const REMINDERS_FILE = path.join(DATA_DIR, 'reminders.json');
 const WATCHED_MD_FILE = path.join(DATA_DIR, 'watched-markdown.json');
 const PATH_MAP_FILE = path.join(DATA_DIR, 'project-paths.json');
 const LAN_CLIENTS_FILE = path.join(DATA_DIR, 'lan-clients.json');
+const WALLPAPER_META_FILE = path.join(DATA_DIR, 'custom-wallpaper.json');
+
+const VIDEO_MIMES = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime'
+};
 
 const IGNORED_NAMES = new Set(['node_modules', '.git', '.DS_Store', 'Thumbs.db', '$RECYCLE.BIN']);
 
@@ -558,6 +565,85 @@ function startLocalBridge(config = {}) {
     const pathname = parsedUrl.pathname;
 
     try {
+      // --- Dynamic Wallpaper Upload & Range-Streaming Endpoints (MP4 / WebM / GIF / Image) ---
+      if (req.method === 'POST' && pathname === '/api/wallpaper/upload') {
+        const mime = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().toLowerCase();
+        const isVideo = mime.startsWith('video/');
+        const extMap = {
+          'video/mp4': '.mp4',
+          'video/webm': '.webm',
+          'video/quicktime': '.mp4',
+          'image/gif': '.gif',
+          'image/webp': '.webp',
+          'image/png': '.png',
+          'image/jpeg': '.jpg'
+        };
+        const ext = extMap[mime] || (isVideo ? '.mp4' : '.png');
+        const chunks = [];
+        let totalBytes = 0;
+        const MAX_BYTES = 150 * 1024 * 1024; // 150MB cap
+        await new Promise((resolve, reject) => {
+          req.on('data', (chunk) => {
+            totalBytes += chunk.length;
+            if (totalBytes > MAX_BYTES) {
+              req.destroy();
+              return reject(new Error('File too large (max 150MB)'));
+            }
+            chunks.push(chunk);
+          });
+          req.on('end', resolve);
+          req.on('error', reject);
+        });
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+        const filePath = path.join(DATA_DIR, 'custom-wallpaper' + ext);
+        fs.writeFileSync(filePath, Buffer.concat(chunks));
+        writeJsonSafe(WALLPAPER_META_FILE, {
+          filePath,
+          mime,
+          mediaType: isVideo ? 'video' : 'image',
+          updatedAt: Date.now()
+        });
+        const ts = Date.now();
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          ok: true,
+          mediaType: isVideo ? 'video' : 'image',
+          url: `http://127.0.0.1:${port}/api/wallpaper/current?t=${ts}`
+        }));
+      }
+
+      if (req.method === 'GET' && pathname === '/api/wallpaper/current') {
+        const meta = readJsonSafe(WALLPAPER_META_FILE, null);
+        if (!meta || !meta.filePath || !fs.existsSync(meta.filePath)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          return res.end('No custom wallpaper');
+        }
+        const stat = fs.statSync(meta.filePath);
+        const ext = path.extname(meta.filePath).toLowerCase();
+        const mime = meta.mime || VIDEO_MIMES[ext] || IMAGE_MIMES[ext] || 'application/octet-stream';
+        const range = req.headers.range;
+        if (range) {
+          const m = range.match(/bytes=(\d+)-(\d*)/);
+          const start = m ? parseInt(m[1], 10) : 0;
+          const end = m && m[2] ? Math.min(parseInt(m[2], 10), stat.size - 1) : stat.size - 1;
+          res.writeHead(206, {
+            'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': (end - start) + 1,
+            'Content-Type': mime,
+            'Cache-Control': 'no-cache'
+          });
+          return fs.createReadStream(meta.filePath, { start, end }).pipe(res);
+        }
+        res.writeHead(200, {
+          'Content-Length': stat.size,
+          'Accept-Ranges': 'bytes',
+          'Content-Type': mime,
+          'Cache-Control': 'no-cache'
+        });
+        return fs.createReadStream(meta.filePath).pipe(res);
+      }
+
       // --- Embedded Browser Zoom Endpoints ---
       if (req.method === 'GET' && pathname === '/api/browser/status') {
         const pages = await listEmbeddedBrowserTargets(config.cdp);
