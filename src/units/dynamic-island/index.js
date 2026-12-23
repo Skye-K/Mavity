@@ -12,7 +12,8 @@ const DEFAULT_CONFIG = {
   bridgeUrl: 'http://127.0.0.1:37821',
   pollIntervalMs: 1200,
   completedKeepMs: 15000,
-  autoRotate: true
+  autoRotate: true,
+  anchorMode: 'auto' // 'auto' | 'chat' | 'window'
 };
 
 function escapeHtml(s) {
@@ -273,12 +274,36 @@ function mount(ctx) {
   }
 
   function updateAnchorPosition() {
-    const convView = document.querySelector('[data-testid="conversation-view"]') ||
-      document.querySelector('[data-testid="autoscroll-viewport"]');
-    if (convView) {
-      const r = convView.getBoundingClientRect();
+    const mode = cfg.anchorMode || 'auto';
+    if (mode === 'window') {
+      dock.style.setProperty('--mavity-island-x', '50%');
+      return;
+    }
+
+    // Use the actual chat column (input box or autoscroll viewport) — NOT outer conversation-view
+    // which can include the right-side Overview/Split pane and skew the center to the right.
+    const chatAnchorEl =
+      document.querySelector('[data-testid="agent-input-box"]') ||
+      document.querySelector('[data-testid="autoscroll-viewport"]') ||
+      document.querySelector('[data-testid="conversation-view"]');
+
+    if (chatAnchorEl) {
+      const r = chatAnchorEl.getBoundingClientRect();
       if (r.width > 220) {
-        dock.style.setProperty('--mavity-island-x', Math.round(r.left + r.width / 2) + 'px');
+        const chatCenter = r.left + r.width / 2;
+        if (mode === 'chat') {
+          dock.style.setProperty('--mavity-island-x', Math.round(chatCenter) + 'px');
+          return;
+        }
+        // Smart 'auto' mode:
+        // When both sidebars are open (chat is near window center), snap to exact window center (50%);
+        // when one side is wide/split so chat shifts noticeably off-center, align to the chat column.
+        const winCenter = window.innerWidth / 2;
+        if (Math.abs(chatCenter - winCenter) <= 110) {
+          dock.style.setProperty('--mavity-island-x', '50%');
+        } else {
+          dock.style.setProperty('--mavity-island-x', Math.round(chatCenter) + 'px');
+        }
         return;
       }
     }
@@ -596,6 +621,14 @@ function mount(ctx) {
   document.addEventListener('keydown', onKeyDown);
 
   window.addEventListener('resize', updateAnchorPosition, { passive: true });
+  let layoutObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    layoutObserver = new ResizeObserver(() => updateAnchorPosition());
+    const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
+    const convView = document.querySelector('[data-testid="conversation-view"]');
+    if (sidebar) layoutObserver.observe(sidebar);
+    if (convView) layoutObserver.observe(convView);
+  }
   document.body.appendChild(dock);
   const pollTimer = setInterval(pollAndUpdate, cfg.pollIntervalMs);
   const rotateTimer = setInterval(() => {
@@ -620,6 +653,7 @@ function mount(ctx) {
       clearTimeout(bumpTimer);
       demoTimers.forEach(clearTimeout);
       window.removeEventListener('resize', updateAnchorPosition);
+      if (layoutObserver) layoutObserver.disconnect();
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
       dock.remove();

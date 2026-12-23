@@ -29,6 +29,7 @@ button[aria-label*="回到顶部"] {
   display: flex;
   align-items: flex-start;
   pointer-events: none;
+  transition: left 0.45s cubic-bezier(0.22, 1.15, 0.36, 1);
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }

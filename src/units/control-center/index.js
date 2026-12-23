@@ -52,6 +52,7 @@ function mount(ctx) {
     const iSort = stCfg.folderItemSort || 'recent';
     const diCfg = mavity.getUnitConfig('dynamic-island') || {};
     const diAutoRotate = diCfg.autoRotate !== false;
+    const diAnchorMode = diCfg.anchorMode || 'auto';
     const locSetting = getSavedLocaleSetting();
 
     const opt = (val, cur, label) =>
@@ -111,6 +112,14 @@ function mount(ctx) {
       '<div class="mavity-cc-section">' +
         '<div class="mavity-cc-label">' + t('islandSection') + '</div>' +
         '<div class="mavity-cc-field">' +
+          '<span>' + t('islandAnchor') + '</span>' +
+        '</div>' +
+        '<div class="mavity-cc-seg" style="margin-bottom:8px">' +
+          '<button type="button" class="mavity-cc-seg-btn' + (diAnchorMode === 'auto' ? ' mavity-active' : '') + '" data-di-anchor="auto">' + t('anchorAuto') + '</button>' +
+          '<button type="button" class="mavity-cc-seg-btn' + (diAnchorMode === 'chat' ? ' mavity-active' : '') + '" data-di-anchor="chat">' + t('anchorChat') + '</button>' +
+          '<button type="button" class="mavity-cc-seg-btn' + (diAnchorMode === 'window' ? ' mavity-active' : '') + '" data-di-anchor="window">' + t('anchorWindow') + '</button>' +
+        '</div>' +
+        '<div class="mavity-cc-field">' +
           '<span>' + t('islandAutoRotate') + '</span>' +
           '<button type="button" class="mavity-cc-switch' + (diAutoRotate ? ' mavity-on' : '') + '" data-di-rotate="' + String(diAutoRotate) + '"></button>' +
         '</div>' +
@@ -154,6 +163,15 @@ function mount(ctx) {
       setOpen(false);
       if (!window.__MAVITY_ISLAND__) window.__MAVITY__.enable('dynamic-island');
       if (window.__MAVITY_ISLAND__) window.__MAVITY_ISLAND__.demo();
+      return;
+    }
+
+    const diAnchorBtn = ev.target.closest('[data-di-anchor]');
+    if (diAnchorBtn) {
+      window.__MAVITY__.updateUnitConfig('dynamic-island', {
+        anchorMode: diAnchorBtn.getAttribute('data-di-anchor')
+      });
+      renderPanel();
       return;
     }
 
