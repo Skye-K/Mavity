@@ -732,6 +732,31 @@ function startLocalBridge(config = {}) {
         return res.end(JSON.stringify({ ok: true, desktopVisible: desktopIslandVisible }));
       }
 
+      if (req.method === 'POST' && pathname === '/api/island/jump') {
+        const body = await readJsonBody(req);
+        const taskId = String(body.taskId || '').replace(/^ide:/, '').trim();
+        const title = String(body.title || '').trim();
+        let jumped = false;
+        if (taskId || title) {
+          const { targets } = await fetchCdpTargets(config.cdp);
+          const mainPage = targets.find((t) =>
+            t && t.type === 'page' && t.webSocketDebuggerUrl &&
+            /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(String(t.url || ''))
+          );
+          if (mainPage) {
+            const expr = `(() => {
+              if (window.__MAVITY_ISLAND__ && typeof window.__MAVITY_ISLAND__.jump === 'function') {
+                return window.__MAVITY_ISLAND__.jump(${JSON.stringify(taskId)}, ${JSON.stringify(title)});
+              }
+              return false;
+            })()`;
+            jumped = await evalOnTargetWs(mainPage.webSocketDebuggerUrl, expr);
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, jumped }));
+      }
+
       if (req.method === 'GET' && pathname === '/api/island/state') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
         return res.end(JSON.stringify(islandSnapshot));

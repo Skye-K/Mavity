@@ -544,6 +544,17 @@ function Set-ExpandedState {
   }
 }
 
+function Notify-BridgeJump {
+  param([string]$TaskId, [string]$TaskTitle)
+  try {
+    $wc = New-Object System.Net.WebClient
+    $wc.Encoding = [System.Text.Encoding]::UTF8
+    $wc.Headers.Add('Content-Type', 'application/json; charset=utf-8')
+    $payload = @{ taskId = $TaskId; title = $TaskTitle } | ConvertTo-Json -Compress
+    [void]$wc.UploadString("http://127.0.0.1:$BridgePort/api/island/jump", 'POST', $payload)
+  } catch {}
+}
+
 function Notify-BridgeHandoff {
   param([bool]$DesktopVisible)
   try {
@@ -757,11 +768,14 @@ function New-TaskCard {
   }
 
   $card.Child = $outer
+  $jumpId = [string]$Task.id
+  $jumpTitle = [string]$Task.title
   $card.Add_MouseLeftButtonUp({
     Set-ExpandedState $false
     Set-IslandVisible $false $true
+    Notify-BridgeJump $jumpId $jumpTitle
     Focus-AntigravityWindow
-  })
+  }.GetNewClosure())
   return $card
 }
 
@@ -774,11 +788,17 @@ $mainPill.Add_MouseLeave({
   Update-IslandUI
 })
 
+$script:activeTaskId = ''
+$script:activeTaskTitle = ''
+
 $topBar.Add_MouseLeftButtonDown({
   param($s, $e)
   if ($e.ClickCount -ge 2) {
     Set-ExpandedState $false
     Set-IslandVisible $false $true
+    if ($script:activeTaskId -or $script:activeTaskTitle) {
+      Notify-BridgeJump $script:activeTaskId $script:activeTaskTitle
+    }
     Focus-AntigravityWindow
   } else {
     Set-ExpandedState (-not $script:isExpanded)
@@ -961,6 +981,8 @@ function Update-IslandUI {
   if ($active.Count -gt 0) {
     $idx = $script:carouselIdx % $active.Count
     $cur = $active[$idx]
+    $script:activeTaskId = [string]$cur.id
+    $script:activeTaskTitle = [string]$cur.title
     $leadKind = Get-TaskGlyphKind ([string]$cur.status) ([string]$cur.title) ([string]$cur.subtext)
     if ($cur.status -eq 'waiting') {
       $accentCol = [System.Windows.Media.Color]::FromRgb(217, 147, 11)

@@ -325,14 +325,34 @@ function mount(ctx) {
     }, 220);
   }
 
-  function jumpToConversation(taskId) {
-    const row = document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="' + taskId + '"]');
+  function jumpToConversation(taskId, taskTitle) {
+    const cleanId = String(taskId || '').replace(/^ide:/, '').trim();
+    let row = cleanId
+      ? document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="' + cleanId + '"]')
+      : null;
+    if (!row && taskTitle) {
+      const targetTitle = String(taskTitle).replace(/^\[[^\]]+\]\s*/, '').trim().toLowerCase();
+      const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+      for (const r of rows) {
+        const rt = (r.innerText || '').trim().split('\n')[0].trim().toLowerCase();
+        if (rt && rt === targetTitle) {
+          row = r;
+          break;
+        }
+      }
+    }
     if (row) {
       const clickable = row.querySelector('a, button') || row;
       clickable.click();
       expanded = false;
       render();
+      return true;
     }
+    if (/^[a-f0-9-]{36}$/i.test(cleanId) && getActiveConvId() !== cleanId) {
+      window.location.href = window.location.origin + '/c/' + cleanId;
+      return true;
+    }
+    return false;
   }
 
   function updateAnchorPosition() {
@@ -812,6 +832,7 @@ function mount(ctx) {
     expand: () => { expanded = true; render(); },
     collapse: () => { expanded = false; render(); },
     toggle: () => { expanded = !expanded; render(); },
+    jump: (id, title) => jumpToConversation(id, title),
     demo: runDemo
   };
 
