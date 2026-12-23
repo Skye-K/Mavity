@@ -13,7 +13,7 @@ const path = require('path');
 const http = require('http');
 const os = require('os');
 const { spawn } = require('child_process');
-const { httpGetJson } = require('./cdp-client');
+const { fetchCdpTargets } = require('./cdp-client');
 const { syncItemsToICloud, discoverICloudCalendars } = require('./icloud-caldav');
 const { buildIcs } = require('../units/calendar-sync/ics');
 const { parseMarkdownReminders } = require('../units/calendar-sync/markdown-parser');
@@ -268,15 +268,8 @@ function evalOnTargetWs(wsUrl, expression, timeoutMs = 4000) {
 }
 
 async function syncThemeToPluginIframes(cdpConfig, themePayload) {
-  const host = (cdpConfig && cdpConfig.host) || '127.0.0.1';
-  const port = (cdpConfig && cdpConfig.port) || 9222;
-  let targets;
-  try {
-    targets = await httpGetJson(`http://${host}:${port}/json/list`, 2000);
-  } catch (_) {
-    return { synced: 0 };
-  }
-  if (!Array.isArray(targets)) return { synced: 0 };
+  const { targets } = await fetchCdpTargets(cdpConfig);
+  if (!Array.isArray(targets) || targets.length === 0) return { synced: 0 };
 
   const pluginFrames = targets.filter((t) =>
     t &&
@@ -310,6 +303,80 @@ async function syncThemeToPluginIframes(cdpConfig, themePayload) {
   return { synced, total: pluginFrames.length };
 }
 
+async function listEmbeddedBrowserTargets(cdpConfig) {
+  const { targets } = await fetchCdpTargets(cdpConfig);
+  if (!Array.isArray(targets) || targets.length === 0) return [];
+  return targets.filter((t) => {
+    if (!t || t.type !== 'page' || !t.webSocketDebuggerUrl) return false;
+    const u = String(t.url || '');
+    if (!/^https?:\/\//i.test(u)) return false;
+    if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(u)) return false;
+    return true;
+  });
+}
+
+async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting) {
+  const pages = await listEmbeddedBrowserTargets(cdpConfig);
+  if (pages.length === 0) return { applied: 0, pages: [] };
+
+  const expr = zoomSetting === 'auto'
+    ? `(function() {
+        if (!window.__MAVITY_AUTO_FIT__) {
+          const calcBaseWidth = () => {
+            const prev = document.documentElement.style.zoom;
+            document.documentElement.style.zoom = '1';
+            const sw = Math.max(
+              document.documentElement.scrollWidth || 0,
+              document.body ? document.body.scrollWidth : 0,
+              1280
+            );
+            document.documentElement.style.zoom = prev;
+            return Math.min(sw, 1600);
+          };
+          let baseW = calcBaseWidth();
+          let rafId = null;
+          const applyFit = () => {
+            const iw = window.innerWidth || 900;
+            const factor = Math.max(0.45, Math.min(1, Number((iw / baseW).toFixed(3))));
+            document.documentElement.style.zoom = factor >= 0.995 ? '' : String(factor);
+          };
+          const onResize = () => {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(applyFit);
+          };
+          window.addEventListener('resize', onResize, { passive: true });
+          window.__MAVITY_AUTO_FIT__ = {
+            applyFit,
+            destroy() {
+              window.removeEventListener('resize', onResize);
+              if (rafId) cancelAnimationFrame(rafId);
+              delete window.__MAVITY_AUTO_FIT__;
+            }
+          };
+        }
+        window.__MAVITY_AUTO_FIT__.applyFit();
+        return 'auto';
+      })();`
+    : `(function() {
+        if (window.__MAVITY_AUTO_FIT__) {
+          window.__MAVITY_AUTO_FIT__.destroy();
+        }
+        const z = ${Number(zoomSetting) || 1};
+        document.documentElement.style.zoom = z === 1 ? '' : String(z);
+        return z;
+      })();`;
+
+  let applied = 0;
+  for (const p of pages) {
+    const ok = await evalOnTargetWs(p.webSocketDebuggerUrl, expr);
+    if (ok) applied++;
+  }
+  return {
+    applied,
+    pages: pages.map((p) => ({ title: p.title, url: p.url }))
+  };
+}
+
 function startLocalBridge(config = {}) {
   const syncCfg = Object.assign(
     { port: 37821, calendarName: 'Mavity Reminders', syncIntervalMinutes: 15, icloud: { enabled: false } },
@@ -332,6 +399,8 @@ function startLocalBridge(config = {}) {
   const fileWatchers = new Map();
   let mdDebounce = null;
   let activeThemePayload = null;
+  let activeBrowserZoom = 'auto'; // number (0.5..1.5) or 'auto' (live resize-synced fit)
+  const externalTaskSources = new Map(); // source -> { updatedAt, tasks: [...] }
 
   function getAllActiveAndDoneReminders() {
     // Merge markdown-sourced reminders + manual UI reminders (one-way: MD -> iOS)
@@ -405,6 +474,55 @@ function startLocalBridge(config = {}) {
     const pathname = parsedUrl.pathname;
 
     try {
+      // --- Embedded Browser Zoom Endpoints ---
+      if (req.method === 'GET' && pathname === '/api/browser/status') {
+        const pages = await listEmbeddedBrowserTargets(config.cdp);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          ok: true,
+          hasBrowserTab: pages.length > 0,
+          zoom: activeBrowserZoom,
+          pages: pages.map((p) => ({ title: p.title, url: p.url }))
+        }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/browser/zoom') {
+        const body = await readJsonBody(req);
+        const nextZoom = body.zoom === 'auto'
+          ? 'auto'
+          : Math.max(0.5, Math.min(1.5, Number(body.zoom) || 1));
+        activeBrowserZoom = nextZoom;
+        const result = await applyZoomToEmbeddedBrowsers(config.cdp, activeBrowserZoom);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, zoom: activeBrowserZoom, ...result }));
+      }
+
+      // --- External / IDE Task Reporting Endpoints (for Dynamic Island) ---
+      if (req.method === 'POST' && pathname === '/api/tasks/report') {
+        const body = await readJsonBody(req);
+        const source = String(body.source || 'IDE').trim().slice(0, 24);
+        const tasks = Array.isArray(body.tasks) ? body.tasks.slice(0, 50) : [];
+        externalTaskSources.set(source, { updatedAt: Date.now(), tasks });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, source, count: tasks.length }));
+      }
+
+      if (req.method === 'GET' && pathname === '/api/tasks/live') {
+        const now = Date.now();
+        const merged = [];
+        for (const [source, entry] of externalTaskSources.entries()) {
+          if (now - entry.updatedAt > 20000) {
+            externalTaskSources.delete(source);
+            continue;
+          }
+          for (const task of entry.tasks) {
+            merged.push(Object.assign({ source }, task));
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, tasks: merged }));
+      }
+
       // --- Third-Party Plugin Theme Sync Endpoint ---
       if (req.method === 'POST' && pathname === '/api/theme/sync') {
         const body = await readJsonBody(req);
@@ -466,6 +584,63 @@ function startLocalBridge(config = {}) {
           watchedFiles,
           feedUrl,
           todoFeedUrl
+        }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/capture/append') {
+        const body = await readJsonBody(req);
+        const title = String(body.title || '').trim();
+        if (!title) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'Title is required' }));
+        }
+        const targetFile = expandHome(String(body.targetFile || '').trim()) || watchedFiles[0];
+        if (!targetFile) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'No watched Markdown file configured in config.local.json' }));
+        }
+
+        fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+        const existing = fs.existsSync(targetFile) ? fs.readFileSync(targetFile, 'utf8') : '';
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const dueStr = String(body.dueDate || '').trim() || '无';
+        const priority = String(body.priority || '中').trim();
+        const notes = String(body.notes || '').trim();
+
+        // Detect whether the file uses numbered `## N. Title` format
+        const numRe = /^##\s+(\d+)[.、\s]/gm;
+        let maxNum = 0;
+        let nm;
+        while ((nm = numRe.exec(existing)) !== null) {
+          const n = Number(nm[1]);
+          if (n > maxNum) maxNum = n;
+        }
+
+        let block = '';
+        if (maxNum > 0 || /##\s+\d+\./.test(existing) || existing.includes('跟进清单')) {
+          const nextNum = maxNum + 1;
+          block =
+            `\n---\n\n## ${nextNum}. ${title}\n` +
+            `- **状态**：待处理\n` +
+            `- **优先级**：${priority}\n` +
+            `- **记录日期**：${todayStr}\n` +
+            `- **提醒节奏**：单次提醒\n` +
+            `- **下次提醒**：${dueStr}\n` +
+            (notes ? `- **备注**：${notes}\n` : '') +
+            `- **跟进清单**：\n` +
+            `  - [ ] ${title}\n`;
+        } else {
+          block = `\n- [ ] ${title}${dueStr !== '无' ? ` (${dueStr})` : ''}\n`;
+        }
+
+        fs.appendFileSync(targetFile, block, 'utf8');
+        reloadWatchedMarkdown(true);
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          ok: true,
+          file: path.basename(targetFile),
+          activeCount: markdownReminders.filter((i) => !i.done).length
         }));
       }
 
@@ -602,12 +777,15 @@ function startLocalBridge(config = {}) {
     }, syncCfg.syncIntervalMinutes * 60 * 1000);
   }
 
-  // Keep newly opened plugin:// iframes synced with the active Mavity theme
+  // Keep newly opened plugin:// iframes themed & embedded browser tabs zoomed
   const pluginThemeTimer = setInterval(() => {
     if (activeThemePayload && activeThemePayload.active) {
       syncThemeToPluginIframes(config.cdp, activeThemePayload).catch(() => {});
     }
-  }, 5000);
+    if (activeBrowserZoom !== 1) {
+      applyZoomToEmbeddedBrowsers(config.cdp, activeBrowserZoom).catch(() => {});
+    }
+  }, 4000);
 
   return {
     server,

@@ -44,6 +44,8 @@ function mount(ctx) {
     const fPos = stCfg.folderPosition || 'top';
     const fSort = stCfg.folderSort || 'recent';
     const iSort = stCfg.folderItemSort || 'recent';
+    const diCfg = mavity.getUnitConfig('dynamic-island') || {};
+    const diAutoRotate = diCfg.autoRotate !== false;
     const locSetting = getSavedLocaleSetting();
 
     const opt = (val, cur, label) =>
@@ -101,6 +103,17 @@ function mount(ctx) {
         '</div>' +
       '</div>' +
       '<div class="mavity-cc-section">' +
+        '<div class="mavity-cc-label">' + t('islandSection') + '</div>' +
+        '<div class="mavity-cc-field">' +
+          '<span>' + t('islandAutoRotate') + '</span>' +
+          '<button type="button" class="mavity-cc-switch' + (diAutoRotate ? ' mavity-on' : '') + '" data-di-rotate="' + String(diAutoRotate) + '"></button>' +
+        '</div>' +
+        '<div class="mavity-cc-field" style="margin-bottom:0">' +
+          '<span>' + t('islandDemo') + '</span>' +
+          '<button type="button" class="mavity-cc-select" data-action="island-demo">' + t('islandDemo') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mavity-cc-section">' +
         '<div class="mavity-cc-label">' + t('languageSection') + '</div>' +
         '<div class="mavity-cc-seg">' +
           '<button type="button" class="mavity-cc-seg-btn' + (locSetting === 'auto' ? ' mavity-active' : '') + '" data-locale="auto">' + t('langAuto') + '</button>' +
@@ -124,6 +137,22 @@ function mount(ctx) {
     const closeBtn = ev.target.closest('[data-action="close"]');
     if (closeBtn) {
       setOpen(false);
+      return;
+    }
+
+    const demoBtn = ev.target.closest('[data-action="island-demo"]');
+    if (demoBtn) {
+      setOpen(false);
+      if (!window.__MAVITY_ISLAND__) window.__MAVITY__.enable('dynamic-island');
+      if (window.__MAVITY_ISLAND__) window.__MAVITY_ISLAND__.demo();
+      return;
+    }
+
+    const diRotateBtn = ev.target.closest('[data-di-rotate]');
+    if (diRotateBtn) {
+      const cur = diRotateBtn.getAttribute('data-di-rotate') === 'true';
+      window.__MAVITY__.updateUnitConfig('dynamic-island', { autoRotate: !cur });
+      renderPanel();
       return;
     }
 

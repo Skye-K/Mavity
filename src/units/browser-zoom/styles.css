@@ -1,0 +1,60 @@
+/* Mavity Unit: browser-zoom
+ * Compact floating zoom pill shown only when an Antigravity embedded browser tab is open.
+ */
+
+#mavity-browser-zoom-bar {
+  position: fixed;
+  right: 236px;
+  bottom: 10px;
+  z-index: 2147483641;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--secondary-foreground, #3f3f46);
+  background: var(--glass, var(--card, #ffffff));
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.09)));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(12px);
+  user-select: none;
+}
+
+#mavity-browser-zoom-bar.mavity-bz-visible {
+  display: inline-flex;
+}
+
+.mavity-bz-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.mavity-bz-btn:hover {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-bz-btn.mavity-active {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 15%, transparent);
+  color: var(--primary, #2f75c3);
+  font-weight: 600;
+}
+
+.mavity-bz-val {
+  min-width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

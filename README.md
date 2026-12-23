@@ -63,7 +63,11 @@ Mavity/
 - **`calendar-sync`**：自动扫描当前对话中的待办与时间提示（或手动添加），支持一键导出 Apple 日历（`VEVENT`）/ 提醒事项（`VTODO`）`.ics` 文件，以及通过本地桥接服务提供 iPhone 实时日历订阅源与 iCloud CalDAV 定时/实时推送。详情见 [src/units/calendar-sync/README.md](src/units/calendar-sync/README.md)。
 - **`project-files`**：自动识别当前对话所属的本地项目文件夹，右下角一键展开抽屉浏览目录（新生成文件按修改时间置顶），点击即以 Antigravity 原生标签页打开，悬停支持系统程序打开与资源管理器定位。详情见 [src/units/project-files/README.md](src/units/project-files/README.md)。
 - **`command-palette`**：全局 `Ctrl+K`（macOS `Cmd+K`）极客命令面板，纯键盘模糊搜索并执行指令、切换对话、打开当前项目文件、切换主题或启停任意功能单元。详情见 [src/units/command-palette/README.md](src/units/command-palette/README.md)。
-- **`usage-dashboard`**：个人效率与对话统计看板，内置 GitHub 风格 12 周贡献热力图、近 7 天趋势柱图、项目活跃分布、专注时长与产出字数统计，支持一键导出 PNG 统计卡片。详情见 [src/units/usage-dashboard/README.md](src/units/usage-dashboard/README.md)。
+- **`usage-dashboard`**：个人效率与对话统计看板，顶部标题栏集成实时紧凑胶囊，内置 GitHub 风格 12 周贡献热力图、近 7 天趋势柱图、项目活跃分布、专注时长与产出字数统计，支持一键导出 PNG 统计卡片。详情见 [src/units/usage-dashboard/README.md](src/units/usage-dashboard/README.md)。
+- **`quick-capture`**：全局 `Alt+N` 随手记悬浮框，回车直接按规范格式追加到监听的待办 Markdown 文件，并自动触发 iOS 日历同步。详情见 [src/units/quick-capture/README.md](src/units/quick-capture/README.md)。
+- **`privacy-blur`**：全局 `Alt+P` 一键隐私打码/录屏模式，瞬间模糊侧边栏项目名、私人对话标题、顶栏面包屑与文件路径，再按一次还原。详情见 [src/units/privacy-blur/README.md](src/units/privacy-blur/README.md)。
+- **`dynamic-island`**：类 iPhone 灵动岛的顶部居中实时任务监控胶囊（支持苹果主岛 + 分离副气泡、多任务轮播与点击互换、IDE `ConversationService` 跨端接入）。详情见 [src/units/dynamic-island/README.md](src/units/dynamic-island/README.md)。
+- **`browser-zoom`**：内置浏览器网页缩放条，打开内置浏览器标签时自动浮现，支持一键「自适应」完整展示宽屏网页或按 10% 步进自由缩放。详情见 [src/units/browser-zoom/README.md](src/units/browser-zoom/README.md)。
 - **`control-center`**：点击右下角 `Mavity` 胶囊即可唤起统一可视化控制中心，图形化开关各功能单元、实时调整侧边栏排序与切换语言。详情见 [src/units/control-center/README.md](src/units/control-center/README.md)。
 
 ## 控制台 API
@@ -77,3 +81,16 @@ window.__MAVITY__.enable('sidebar-tree')    // 重新启用指定单元
 window.__MAVITY__.disableAll()              // 禁用全部单元
 window.__MAVITY__.debug(true)               // 开启调试日志
 ```
+
+## 许可协议与商业授权
+
+本项目采用自定义 **个人非商业使用协议（禁止二次分发）**，详情见 [LICENSE](LICENSE)：
+
+- **允许**：个人免费下载、自用与本地修改；
+- **必须署名**：任何基于本项目的修改，均须在软件界面、说明文档或展示名片等处保留原作者 **凯风**（英文 **kaifeng** 亦有效）的署名，并明确注明基于 **Mavity** 项目；
+- **禁止商用**：任何形式的商业使用或牟利行为，均须事先获得作者书面授权；
+- **禁止二次分发**：未经授权，禁止将原版或修改版重新打包、搬运、镜像或向第三方分发（允许个人学习与提交 Pull Request 目的的 GitHub Fork，但不得用于对外分发或商用）；
+- **著作权、自主权与追索权**：原作者 **凯风** 保留本软件的全部法定著作权与完全自主权；任何违规行为将导致授权立即自动终止，作者保留依法追究侵权责任及索赔的权利。
+
+**Copyright © 2026 凯风 / kaifeng (Skye-K)**  
+商业授权联系：`skye-k1808@outlook.com`

@@ -1,0 +1,96 @@
+Mavity Personal Non-Commercial License (No Redistribution)
+
+Copyright (c) 2026 凯风 / kaifeng (Skye-K)
+Contact / Commercial Licensing: skye-k1808@outlook.com
+
+All rights reserved, except as expressly granted below.
+
+========================================================================
+中文条款（具有同等效力）
+========================================================================
+
+1. 个人非商业使用与修改授权
+   允许自然人免费下载、安装、运行及修改本软件的源代码，但仅限用于个人学习、研究与个人日常非商业用途。
+
+2. 强制署名与来源声明
+   如你对本软件进行了修改，必须在修改后的软件界面、关于信息、说明文档或个人名片/展示页的显著位置保留原作者「凯风」（使用英文署名「kaifeng」或「Kaifeng」亦视为有效署名）的版权署名，并明确标明该修改版本基于「Mavity」项目。
+
+3. 禁止未经授权的商业使用
+   未经作者「凯风」事先书面授权，严禁将本软件（含原始版本、修改版本或衍生作品）用于任何商业用途或直接/间接牟利行为，包括但不限于：出售、收费提供、捆绑至商业产品、用于企业/组织内部商业运营或作为付费服务的一部分。
+
+4. 禁止二次分发
+   未经作者「凯风」事先书面授权，严禁以任何形式对本软件的原始版本或修改版本进行二次分发、重新打包上传、镜像托管、搬运发布或向第三方传播。以个人学习或向本官方仓库提交 Pull Request 为目的的 GitHub Fork 除外，但该 Fork 仓库同样不得用于二次打包分发、对外推广发布或任何商业用途。
+
+5. 著作权与软件自主权保留
+   本软件（包括但不限于源代码、架构设计、界面样式、图标与文档）的全部法定著作权及其他知识产权均完整、排他地归原作者「凯风」所有。本协议仅授予有限的、非排他的、不可转让的个人使用许可，不构成任何权利转让。
+   作者对本软件保留完全的自主权，包括但不限于：随时修改、迭代、停止维护、调整后续版本授权协议、单独发放商业许可，以及决定项目发展方向的全部权利，且无需对任何第三方承担义务。
+
+6. 违约终止与法律追索权
+   任何违反本协议条款的行为（包括但不限于未经授权的商业使用、去除或篡改署名、未经授权的二次分发等），其依据本协议获得的全部使用与修改许可将**立即自动终止**。
+   原作者「凯风」明确保留依据《中华人民共和国著作权法》及相关法律法规、国际版权公约追究侵权方全部法律责任的权利，包括但不限于要求立即停止侵权、下架/销毁侵权副本、消除影响、赔礼道歉，以及追索由此造成的经济损失、侵权方违法所得与合理维权开支（含律师费、公证费、调查取证费等）。
+
+7. 商业授权联系
+   如需商业使用授权、定制开发或分发许可，请通过以下方式联系作者：
+   - 署名作者：凯风 / kaifeng (Skye-K)
+   - 联系邮箱：skye-k1808@outlook.com
+
+8. 免责声明
+   本软件按“现状”（AS IS）提供，不附带任何明示或暗示的担保。在任何情况下，作者均不对因使用或无法使用本软件所导致的任何直接或间接损失承担责任。
+
+========================================================================
+English Terms
+========================================================================
+
+1. Grant of Personal Non-Commercial Use & Modification
+   Permission is granted to individuals to download, install, run, and modify
+   the source code of this software strictly for personal, non-commercial use.
+
+2. Mandatory Attribution
+   Any modified version must retain the original copyright notice of 凯风
+   (or "kaifeng" / "Kaifeng", which is equally recognized as valid
+   attribution) and clearly state in the software UI, credits, documentation,
+   or profile/showcase card that it is based on the "Mavity" project.
+
+3. No Commercial Use
+   Commercial use of any kind—including selling, monetizing, bundling into
+   commercial products, or deploying for organizational/business profit—is
+   strictly prohibited without prior written authorization from the author.
+
+4. No Redistribution (No Secondary Distribution)
+   Redistributing, re-uploading, repackaging, mirroring, or publishing the
+   original or modified versions of this software to third parties through any
+   channel is strictly prohibited without prior written authorization from the
+   author. GitHub Forks created solely for personal study or for submitting
+   Pull Requests back to the official repository are permitted, provided such
+   forks are not used for redistribution, public release, or any commercial
+   purpose.
+
+5. Retention of Copyright & Full Software Autonomy
+   All legal copyrights and intellectual property rights in and to this
+   software (including source code, architecture, UI/UX, and documentation)
+   remain solely and exclusively with the author, 凯风 (Skye-K). This license
+   grants only a limited, non-exclusive, non-transferable personal-use
+   license and transfers no ownership. The author retains full autonomy over
+   the software, including the sole right to modify, discontinue, re-license
+   future versions, or grant separate commercial licenses at any time.
+
+6. Automatic Termination & Reservation of Legal Remedies
+   Any breach of these terms (including unauthorized commercial use, removal
+   of attribution, or unauthorized redistribution) automatically and
+   immediately terminates all rights granted hereunder. The author expressly
+   reserves all rights to pursue legal recourse and remedies under applicable
+   copyright laws (including the Copyright Law of the People's Republic of
+   China and international copyright treaties), including injunctive relief,
+   takedown/destruction of infringing copies, damages, disgorgement of
+   profits, and recovery of reasonable enforcement costs (attorney,
+   notarization, and investigation fees).
+
+7. Commercial Licensing
+   For commercial licensing or redistribution inquiries, please contact:
+   - Author: 凯风 / kaifeng (Skye-K)
+   - Email: skye-k1808@outlook.com
+
+8. Disclaimer of Warranty
+   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR
+   OTHER LIABILITY ARISING FROM THE USE OF THIS SOFTWARE.

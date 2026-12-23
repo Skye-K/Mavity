@@ -1,7 +1,9 @@
 {
   "name": "mavity",
-  "version": "1.0.0",
+  "version": "1.4.0",
   "description": "Mavity — A modular enhancement toolkit for Antigravity",
+  "author": "凯风 (kaifeng) <skye-k1808@outlook.com>",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "scripts/launch.js",
   "scripts": {
     "start": "node scripts/launch.js",
@@ -9,7 +11,8 @@
     "inspect": "node scripts/inspect-dom.js",
     "wallpaper": "node scripts/set-wallpaper.js",
     "bridge": "node scripts/calendar-sync-server.js",
-    "calendar-sync": "node scripts/calendar-sync-server.js"
+    "calendar-sync": "node scripts/calendar-sync-server.js",
+    "ide-tasks": "node scripts/ide-task-reporter.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

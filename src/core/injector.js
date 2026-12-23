@@ -1,6 +1,7 @@
 'use strict';
 
 const { ICON_PATHS } = require('./icons');
+const { version: PKG_VERSION } = require('../../package.json');
 
 /**
  * Generates the browser-side Mavity runtime script and injects it + units via CDP.
@@ -24,7 +25,7 @@ class Injector {
 
     return `
 (function initMavityRuntime() {
-  const RUNTIME_VERSION = '1.0.0';
+  const RUNTIME_VERSION = ${JSON.stringify(PKG_VERSION || '1.0.0')};
   const runtimeCfg = ${runtimeConfig};
   const ICON_PATHS = ${iconPathsJson};
 
@@ -56,6 +57,25 @@ class Injector {
   const registry = new Map();
   let debugMode = Boolean(runtimeCfg.debug);
   const LOCALE_STORAGE_KEY = 'mavity:core:locale';
+  const DISABLED_UNITS_KEY = 'mavity:core:disabled-units';
+
+  function loadDisabledUnits() {
+    try {
+      const raw = localStorage.getItem(DISABLED_UNITS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function saveDisabledUnits(set) {
+    try {
+      localStorage.setItem(DISABLED_UNITS_KEY, JSON.stringify(Array.from(set)));
+    } catch (_) {}
+  }
+
+  const disabledUnits = loadDisabledUnits();
 
   function normalizeLocale(val) {
     if (!val || val === 'auto') return null;
@@ -196,7 +216,9 @@ class Injector {
       #mavity-calendar-panel,
       #mavity-files-panel,
       #mavity-stats-panel,
-      #mavity-palette-box {
+      #mavity-capture-box,
+      #mavity-palette-box,
+      #mavity-island {
         background: var(--background, var(--glass, #ffffff)) !important;
         color: var(--foreground, #0a0a0c) !important;
         border-color: color-mix(in srgb, var(--primary, #2f75c3) 18%, var(--border, rgba(10, 10, 12, 0.08))) !important;
@@ -347,7 +369,7 @@ class Injector {
       currentLocale = detectAntigravityLocale();
       const activeNames = Array.from(registry.values()).filter((u) => u.active).map((u) => u.name);
       for (const name of activeNames) {
-        this.disable(name);
+        this.disable(name, false);
         this.enable(name);
       }
       updateBadge();
@@ -402,7 +424,7 @@ class Injector {
       };
       registry.set(bundle.name, entry);
 
-      if (bundle.enabled !== false) {
+      if (bundle.enabled !== false && !disabledUnits.has(bundle.name)) {
         this.enable(bundle.name);
       }
       updateBadge();
@@ -414,6 +436,9 @@ class Injector {
       if (!entry) {
         console.warn('[Mavity] Unknown unit:', unitName);
         return false;
+      }
+      if (disabledUnits.delete(unitName)) {
+        saveDisabledUnits(disabledUnits);
       }
       if (entry.active) return true;
 
@@ -436,11 +461,15 @@ class Injector {
       }
     },
 
-    disable(unitName) {
+    disable(unitName, persist = true) {
       const entry = registry.get(unitName);
       if (!entry) {
         console.warn('[Mavity] Unknown unit:', unitName);
         return false;
+      }
+      if (persist && unitName !== 'control-center') {
+        disabledUnits.add(unitName);
+        saveDisabledUnits(disabledUnits);
       }
       if (!entry.active) return true;
 
@@ -490,7 +519,9 @@ class Injector {
     },
 
     destroy() {
-      this.disableAll();
+      for (const name of registry.keys()) {
+        this.disable(name, false);
+      }
       registry.clear();
       removeBadge();
       log('Runtime destroyed');

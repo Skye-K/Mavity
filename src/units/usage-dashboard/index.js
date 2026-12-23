@@ -178,6 +178,7 @@ function mount(ctx) {
       today.focusMinutes += 1;
       pObj.focusMinutes += 1;
       saveStats(cfg.storageKey, stats);
+      updateTopPill();
       if (panelOpen) renderPanel();
     }
   }, 60000);
@@ -186,6 +187,7 @@ function mount(ctx) {
   setTimeout(() => {
     sampleActiveConversation();
     saveStats(cfg.storageKey, stats);
+    updateTopPill();
   }, 1200);
 
   function computeSummary() {
@@ -346,6 +348,40 @@ function mount(ctx) {
   const panel = document.createElement('div');
   panel.id = 'mavity-stats-panel';
 
+  const topPill = document.createElement('button');
+  topPill.id = 'mavity-stats-top-pill';
+  topPill.type = 'button';
+  topPill.title = t('panelTitle');
+
+  function updateTopPill() {
+    const today = ensureDay(todayKey());
+    const summary = computeSummary();
+    topPill.innerHTML =
+      ctx.icon('bar-chart', { size: 13 }) +
+      '<span class="mavity-ud-pill-val">' + formatMinutes(today.focusMinutes || 0) + '</span>' +
+      '<span class="mavity-ud-pill-sep">·</span>' +
+      '<span class="mavity-ud-pill-val">' + formatCompact(today.words || 0) + '</span>' +
+      '<span class="mavity-ud-pill-sep">·</span>' +
+      '<span class="mavity-ud-pill-val">' + summary.streak + t('dayUnit') + '</span>';
+  }
+
+  function mountTopPill() {
+    const toolbar = document.querySelector('[data-testid="pane-titlebar-toolbar"]');
+    if (!toolbar) return;
+    if (topPill.parentElement !== toolbar) {
+      toolbar.prepend(topPill);
+    }
+    updateTopPill();
+  }
+
+  topPill.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setOpen(!panelOpen);
+  });
+
+  const pillAttachTimer = setInterval(mountTopPill, 2000);
+  mountTopPill();
+
   function renderPanel() {
     sampleActiveConversation();
     const summary = computeSummary();
@@ -433,7 +469,11 @@ function mount(ctx) {
   function setOpen(open) {
     panelOpen = Boolean(open);
     panel.classList.toggle('mavity-panel-open', panelOpen);
-    if (panelOpen) renderPanel();
+    topPill.classList.toggle('mavity-open', panelOpen);
+    if (panelOpen) {
+      renderPanel();
+      updateTopPill();
+    }
   }
 
   panel.addEventListener('click', (ev) => {
@@ -451,7 +491,7 @@ function mount(ctx) {
 
   function onDocumentClick(ev) {
     if (!panelOpen) return;
-    if (panel.contains(ev.target)) return;
+    if (panel.contains(ev.target) || topPill.contains(ev.target)) return;
     if (ev.target.closest('#mavity-control-center, #mavity-status-badge')) return;
     setOpen(false);
   }
@@ -470,9 +510,11 @@ function mount(ctx) {
   instance = {
     cleanup() {
       clearInterval(focusTimer);
+      clearInterval(pillAttachTimer);
       window.removeEventListener('pointerdown', markInteraction);
       window.removeEventListener('keydown', markInteraction);
       document.removeEventListener('click', onDocumentClick);
+      topPill.remove();
       panel.remove();
       delete window.__MAVITY_STATS__;
     }

@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const http = require('http');
 const { EventEmitter } = require('events');
 
@@ -37,6 +40,63 @@ function httpGetJson(url, timeoutMs = 3000) {
     });
     req.on('error', reject);
   });
+}
+
+/**
+ * Read Antigravity's dynamic CDP port from Chromium's DevToolsActivePort file.
+ * Antigravity launches with `--remote-debugging-port=0` by default (including after
+ * account-switch restarts), writing the live port here automatically.
+ */
+function readDevToolsActivePort() {
+  const candidates = [];
+  if (process.platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    candidates.push(path.join(appData, 'Antigravity', 'DevToolsActivePort'));
+  } else if (process.platform === 'darwin') {
+    candidates.push(path.join(os.homedir(), 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort'));
+  } else {
+    const xdg = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+    candidates.push(path.join(xdg, 'Antigravity', 'DevToolsActivePort'));
+  }
+
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const firstLine = fs.readFileSync(filePath, 'utf8').split(/\r?\n/)[0].trim();
+      const port = Number(firstLine);
+      if (Number.isInteger(port) && port >= 1024 && port <= 65535) {
+        return port;
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+/**
+ * Build prioritized list of CDP ports to probe (live DevToolsActivePort first).
+ */
+function getCandidatePorts(cdpConfig = {}) {
+  const dynamicPort = readDevToolsActivePort();
+  const basePort = cdpConfig.port || 9222;
+  const extraPorts = Array.isArray(cdpConfig.autoProbePorts) ? cdpConfig.autoProbePorts : [];
+  return Array.from(new Set([dynamicPort, basePort, ...extraPorts].filter((p) => Number.isInteger(p) && p > 0)));
+}
+
+/**
+ * Fetch CDP /json/list from the first responsive Antigravity port.
+ */
+async function fetchCdpTargets(cdpConfig = {}) {
+  const host = (cdpConfig && cdpConfig.host) || '127.0.0.1';
+  const ports = getCandidatePorts(cdpConfig);
+  for (const port of ports) {
+    try {
+      const targets = await httpGetJson(`http://${host}:${port}/json/list`, 2000);
+      if (Array.isArray(targets) && targets.length > 0) {
+        return { port, targets };
+      }
+    } catch (_) {}
+  }
+  return { port: null, targets: [] };
 }
 
 /**
@@ -107,10 +167,10 @@ class CDPClient extends EventEmitter {
   }
 
   /**
-   * Discover an active Antigravity CDP target across configured ports.
+   * Discover an active Antigravity CDP target across DevToolsActivePort and configured ports.
    */
   async discoverTarget() {
-    const ports = Array.from(new Set([this.port, ...this.autoProbePorts]));
+    const ports = getCandidatePorts({ port: this.port, autoProbePorts: this.autoProbePorts });
     let lastError = null;
 
     for (const port of ports) {
@@ -296,5 +356,8 @@ class CDPClient extends EventEmitter {
 module.exports = {
   CDPClient,
   selectMainTarget,
-  httpGetJson
+  httpGetJson,
+  readDevToolsActivePort,
+  getCandidatePorts,
+  fetchCdpTargets
 };

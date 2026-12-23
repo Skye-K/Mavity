@@ -166,6 +166,18 @@ function mount(ctx) {
       if (!window.__MAVITY_STATS__) mavity.enable('usage-dashboard');
       if (window.__MAVITY_STATS__) window.__MAVITY_STATS__.open();
     });
+    addCmd('capture', t('cmd.capture'), 'zap', 'Alt+N 随手记 todo', () => {
+      if (!window.__MAVITY_CAPTURE__) mavity.enable('quick-capture');
+      if (window.__MAVITY_CAPTURE__) window.__MAVITY_CAPTURE__.open();
+    });
+    addCmd('privacy', t('cmd.privacy'), 'eye-off', 'Alt+P blur 隐私 打码', () => {
+      if (!window.__MAVITY_PRIVACY__) mavity.enable('privacy-blur');
+      if (window.__MAVITY_PRIVACY__) window.__MAVITY_PRIVACY__.toggle();
+    });
+    addCmd('island-demo', t('cmd.islandDemo'), 'activity', 'dynamic island 灵动岛', () => {
+      if (!window.__MAVITY_ISLAND__) mavity.enable('dynamic-island');
+      if (window.__MAVITY_ISLAND__) window.__MAVITY_ISLAND__.demo();
+    });
     addCmd('control', t('cmd.control'), 'sliders', 'settings', () => {
       if (!window.__MAVITY_CONTROL_CENTER__) mavity.enable('control-center');
       if (window.__MAVITY_CONTROL_CENTER__) window.__MAVITY_CONTROL_CENTER__.open();

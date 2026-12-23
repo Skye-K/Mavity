@@ -1,0 +1,446 @@
+/* Mavity Unit: dynamic-island
+ * Authentic Apple Dynamic Island spring morphing:
+ * - Explicit width per state (compact -> running -> waiting -> expanded) so CSS smoothly interpolates width & height.
+ * - Persistent DOM (never replaces root innerHTML during transitions) for silky 60fps spring physics.
+ */
+
+/* Reserve clean top breathing space for the centered Dynamic Island so it never overlaps
+ * the older-messages (↑) button or the first message bubble in the conversation pane.
+ */
+[data-testid="autoscroll-viewport"] > div {
+  padding-top: 42px !important;
+}
+
+[data-testid="load-older-messages-button"],
+button[aria-label="Scroll to Top"],
+button[aria-label*="Scroll to top" i],
+button[aria-label*="回到顶部"] {
+  margin-top: 40px !important;
+}
+
+#mavity-island-dock {
+  position: fixed;
+  top: 50px;
+  left: var(--mavity-island-x, 50%);
+  transform: translateX(-50%);
+  z-index: 2147483645;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+#mavity-island {
+  position: relative;
+  transform: scale(1);
+  display: flex;
+  flex-direction: column;
+  width: 132px;
+  border-radius: 16px;
+  pointer-events: auto;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--foreground, #0a0a0c);
+  background: color-mix(in srgb, var(--sidebar, var(--background, #ffffff)) 94%, var(--primary, #2f75c3) 6%) !important;
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 28%, var(--border, rgba(10, 10, 12, 0.1))) !important;
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--primary, #2f75c3) 10%, rgba(0, 0, 0, 0.09)), 0 1px 3px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(20px);
+  overflow: hidden;
+  will-change: width, border-radius, transform, box-shadow;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  transition:
+    width 0.68s cubic-bezier(0.22, 1.32, 0.32, 1),
+    border-radius 0.62s cubic-bezier(0.22, 1.12, 0.36, 1),
+    border-color 0.4s ease,
+    box-shadow 0.48s ease,
+    transform 0.48s cubic-bezier(0.22, 1.32, 0.32, 1),
+    opacity 0.32s ease;
+}
+
+#mavity-island * {
+  box-sizing: border-box;
+}
+
+/* State 1: Compact Idle Pill */
+#mavity-island.mavity-island-idle {
+  width: 132px;
+  border-radius: 15px;
+  opacity: 0.92;
+}
+
+#mavity-island.mavity-island-idle:hover {
+  width: 146px;
+  opacity: 1;
+}
+
+/* State 2: Active Running Pill (stretches dynamically) */
+#mavity-island.mavity-island-running {
+  width: 276px;
+  border-radius: 17px;
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 50%, transparent) !important;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--primary, #2f75c3) 18%, rgba(0, 0, 0, 0.12));
+}
+
+/* State 3: Waiting / Needs Approval Pill (stretches wider + amber glow) */
+#mavity-island.mavity-island-waiting {
+  width: 316px;
+  border-radius: 18px;
+  opacity: 1;
+  border-color: color-mix(in srgb, #d9930b 75%, transparent) !important;
+  box-shadow: 0 10px 30px rgba(217, 147, 11, 0.26), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+/* State 4: Blocked / Quota Reached Pill (coral-red alert) */
+#mavity-island.mavity-island-blocked {
+  width: 310px;
+  border-radius: 18px;
+  opacity: 1;
+  border-color: color-mix(in srgb, #dc4c46 72%, transparent) !important;
+  box-shadow: 0 10px 28px rgba(220, 76, 70, 0.22), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+/* State 5: Just Completed Pill (smoothly contracts to medium) */
+#mavity-island.mavity-island-done {
+  width: 244px;
+  border-radius: 16px;
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--success, #58983f) 55%, transparent) !important;
+}
+
+/* Expanded Interactive Card */
+#mavity-island.mavity-island-expanded {
+  width: 364px !important;
+  border-radius: 22px !important;
+  opacity: 1 !important;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18), 0 3px 12px rgba(0, 0, 0, 0.07);
+}
+
+/* Subtle spring pop on state change */
+#mavity-island.mavity-island-bump {
+  transform: scale(1.035);
+}
+
+/* Detached Satellite Bubble (Apple Split Live Activities) */
+#mavity-island-satellite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 33px;
+  width: 0;
+  min-width: 0;
+  margin-left: 0;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--sidebar, var(--background, #ffffff)) 94%, var(--primary, #2f75c3) 6%);
+  color: var(--primary, #2f75c3);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--primary, #2f75c3) 12%, rgba(0, 0, 0, 0.08));
+  backdrop-filter: blur(20px);
+  overflow: hidden;
+  opacity: 0;
+  transform: scale(0.45) translateX(-14px);
+  pointer-events: none;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  transition:
+    width 0.62s cubic-bezier(0.22, 1.34, 0.32, 1),
+    margin-left 0.62s cubic-bezier(0.22, 1.34, 0.32, 1),
+    padding 0.5s ease,
+    opacity 0.38s ease,
+    transform 0.62s cubic-bezier(0.22, 1.34, 0.32, 1),
+    border-color 0.3s ease;
+}
+
+#mavity-island-satellite.mavity-sat-visible {
+  width: 44px;
+  margin-left: 7px;
+  padding: 0 7px;
+  opacity: 1;
+  transform: scale(1) translateX(0);
+  pointer-events: auto;
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 42%, transparent);
+}
+
+#mavity-island-satellite.mavity-sat-waiting {
+  border-color: color-mix(in srgb, #d9930b 70%, transparent);
+  color: #d9930b;
+  box-shadow: 0 6px 20px rgba(217, 147, 11, 0.22);
+}
+
+#mavity-island-satellite.mavity-sat-visible:hover {
+  transform: scale(1.08) translateX(0);
+}
+
+.mavity-sat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* Compact Pill Bar */
+.mavity-di-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 13px;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+  transition: height 0.42s cubic-bezier(0.22, 1.2, 0.36, 1), padding 0.42s ease;
+}
+
+#mavity-island.mavity-island-running .mavity-di-bar,
+#mavity-island.mavity-island-waiting .mavity-di-bar {
+  height: 33px;
+}
+
+#mavity-island.mavity-island-expanded .mavity-di-bar {
+  height: 38px;
+  padding: 0 15px;
+}
+
+.mavity-di-indicator {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted-foreground, #71717a);
+  transition: background 0.3s ease, transform 0.3s ease;
+}
+
+#mavity-island.mavity-island-running .mavity-di-indicator {
+  background: var(--primary, #2f75c3);
+}
+
+#mavity-island.mavity-island-running .mavity-di-indicator::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid var(--primary, #2f75c3);
+  animation: mavity-di-pulse 1.6s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+}
+
+#mavity-island.mavity-island-waiting .mavity-di-indicator {
+  background: #d9930b;
+}
+
+#mavity-island.mavity-island-waiting .mavity-di-indicator::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid #d9930b;
+  animation: mavity-di-pulse 1.15s ease-out infinite;
+}
+
+#mavity-island.mavity-island-blocked .mavity-di-indicator {
+  background: #dc4c46;
+}
+
+#mavity-island.mavity-island-done .mavity-di-indicator {
+  background: var(--success, #58983f);
+}
+
+@keyframes mavity-di-pulse {
+  0% { transform: scale(0.7); opacity: 0.92; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+.mavity-di-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity 0.25s ease, transform 0.34s cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+.mavity-di-text.mavity-di-swap {
+  animation: mavity-di-ticker 0.42s cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+@keyframes mavity-di-ticker {
+  0% { opacity: 0; transform: translateY(7px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.mavity-di-badge {
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary, #2f75c3) 14%, transparent);
+  color: var(--primary, #2f75c3);
+  flex-shrink: 0;
+}
+
+.mavity-di-timer {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary, #2f75c3);
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: opacity 0.25s ease;
+}
+
+#mavity-island.mavity-island-waiting .mavity-di-timer {
+  color: #d9930b;
+}
+
+/* True exact-height CSS Grid spring expansion (0fr -> 1fr) so the entire Bezier curve is visible */
+.mavity-di-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.68s cubic-bezier(0.22, 1.26, 0.32, 1);
+}
+
+#mavity-island.mavity-island-expanded .mavity-di-collapse {
+  grid-template-rows: 1fr;
+}
+
+.mavity-di-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.mavity-di-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0;
+  padding: 8px 14px 13px;
+  transform: translateY(-10px) scale(0.95);
+  filter: blur(5px);
+  pointer-events: none;
+  border-top: 1px solid transparent;
+  transition:
+    opacity 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.06s,
+    transform 0.62s cubic-bezier(0.22, 1.24, 0.32, 1) 0.04s,
+    filter 0.44s ease 0.05s,
+    border-color 0.35s ease;
+}
+
+#mavity-island.mavity-island-expanded .mavity-di-body {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  filter: blur(0);
+  pointer-events: auto;
+  border-top-color: var(--border, rgba(10, 10, 12, 0.08));
+}
+
+.mavity-di-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted-foreground, #71717a);
+  margin-bottom: 2px;
+}
+
+.mavity-di-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.mavity-di-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 14%, var(--border, rgba(10, 10, 12, 0.07)));
+  background: color-mix(in srgb, var(--card, #ffffff) 82%, var(--primary, #2f75c3) 4%);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.mavity-di-task:hover {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 11%, transparent);
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 38%, transparent);
+  transform: translateX(2px);
+}
+
+.mavity-di-task-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.mavity-di-task-dot.running { background: var(--primary, #2f75c3); }
+.mavity-di-task-dot.waiting { background: #d9930b; }
+.mavity-di-task-dot.blocked { background: #dc4c46; }
+.mavity-di-task-dot.done { background: var(--success, #58983f); }
+
+.mavity-di-task-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.mavity-di-task-title {
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-di-task-meta {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #71717a);
+  margin-top: 1px;
+}
+
+.mavity-di-empty {
+  text-align: center;
+  padding: 12px 6px;
+  font-size: 11.5px;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-di-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mavity-di-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.1));
+  background: var(--muted, rgba(10, 10, 12, 0.04));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mavity-di-btn:hover {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+  color: var(--primary, #2f75c3);
+}

@@ -1,0 +1,567 @@
+'use strict';
+
+const { MESSAGES } = require('./i18n.js');
+
+const DEFAULT_CONFIG = {
+  bridgeUrl: 'http://127.0.0.1:37821',
+  pollIntervalMs: 1200,
+  completedKeepMs: 15000,
+  autoRotate: true
+};
+
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatElapsed(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function getActiveConvId() {
+  const m = (location.pathname || '').match(/\/c\/([a-f0-9-]+)/i);
+  return m ? m[1] : null;
+}
+
+function getActiveConvTitle() {
+  const parts = String(document.title || '').split(' - ');
+  if (parts.length >= 2 && parts[parts.length - 1].toLowerCase() === 'antigravity') {
+    return parts[0].trim() || 'Conversation';
+  }
+  return document.title || 'Conversation';
+}
+
+function isVisibleEl(el) {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+function isInsideChatProse(el) {
+  return Boolean(
+    el && el.closest('[data-testid="user-message"], [data-testid="planner-response-text"], #mavity-island-dock')
+  );
+}
+
+function detectQuotaBlocker(paneRoot) {
+  if (!paneRoot) return '';
+  // 1. Exact quota banner action buttons outside chat message bubbles
+  const btns = paneRoot.querySelectorAll('button, a');
+  for (let i = 0; i < btns.length; i++) {
+    const btn = btns[i];
+    if (isInsideChatProse(btn) || !isVisibleEl(btn)) continue;
+    const txt = (btn.textContent || '').trim();
+    if (/^(Enable Overages|See Plans|Upgrade Plan)$/i.test(txt)) {
+      return 'Baseline model quota reached';
+    }
+  }
+  // 2. Visible quota alert heading outside chat message bubbles
+  const candidates = paneRoot.querySelectorAll('[role="alert"], [class*="banner"], [class*="quota"], [class*="error"], div, span, p');
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const el = candidates[i];
+    if (el.children.length > 3 || isInsideChatProse(el) || !isVisibleEl(el)) continue;
+    const txt = (el.textContent || '').trim();
+    if (txt.length > 0 && txt.length < 220 && /(Baseline model quota reached|Your plan's baseline quota will refresh|Error\s*Individual quota reached)/i.test(txt)) {
+      return txt.slice(0, 64);
+    }
+  }
+  return '';
+}
+
+function hasVisibleSpinner(row) {
+  const els = row.querySelectorAll('[class*="animate-spin"], [class*="animate-pulse"], .shimmer-text-content, [role="progressbar"], [data-testid*="spinner"], [data-testid*="loading"]');
+  for (let i = 0; i < els.length; i++) {
+    if (isVisibleEl(els[i])) return true;
+  }
+  return false;
+}
+
+function getActiveShimmerText(convView) {
+  if (!convView) return '';
+  const shimmers = Array.from(convView.querySelectorAll('.shimmer-text-content')).filter(
+    (el) => !isInsideChatProse(el) && isVisibleEl(el)
+  );
+  if (shimmers.length === 0) return '';
+  const lastShimmer = shimmers[shimmers.length - 1];
+  const shimmerText = (lastShimmer.textContent || '').trim();
+  if (!shimmerText || /^(Error|Failed|Stopped|Cancelled)/i.test(shimmerText) || /quota reached/i.test(shimmerText)) {
+    return '';
+  }
+
+  // If a visible error step appears AFTER the last shimmer in DOM order, the shimmer is stale
+  const errorNodes = convView.querySelectorAll('div, span, p');
+  for (let i = errorNodes.length - 1; i >= 0; i--) {
+    const node = errorNodes[i];
+    if (node.children.length > 2 || isInsideChatProse(node) || !isVisibleEl(node)) continue;
+    const txt = (node.textContent || '').trim();
+    if (txt.length > 0 && txt.length < 240 && /^Error\s*(ID:|Individual quota reached|from )/i.test(txt)) {
+      if (lastShimmer.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        return '';
+      }
+      break;
+    }
+  }
+
+  return shimmerText.slice(0, 64);
+}
+
+function scanLiveTasks() {
+  const live = new Map();
+  const blocked = new Map();
+
+  const activeId = getActiveConvId();
+  const box = document.querySelector('[data-testid="agent-input-box"]');
+  const stopBtn = box && box.querySelector(
+    'button[aria-label*="Stop" i], button[aria-label*="Cancel" i], button[aria-label*="停止"], [data-testid*="stop-button"], [data-testid*="cancel-button"]'
+  );
+  const hasActiveStopBtn = Boolean(stopBtn && !stopBtn.disabled && isVisibleEl(stopBtn));
+  const convView = document.querySelector('[data-testid="conversation-view"]');
+  const paneRoot = (convView && convView.parentElement) || convView || (box && box.parentElement);
+  const activeBlockerReason = (!hasActiveStopBtn && activeId) ? detectQuotaBlocker(paneRoot) : '';
+
+  const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"]');
+  rows.forEach((row) => {
+    const id = row.getAttribute('data-cascade-id');
+    if (!id) return;
+    const title = (row.innerText || row.textContent || '').trim().split('\n')[0].trim() || 'Conversation';
+    const subtext = (row.getAttribute('data-subtext') || '').trim();
+
+    if (id === activeId && activeBlockerReason) {
+      blocked.set(id, { id, title, status: 'blocked', subtext: activeBlockerReason, el: row });
+      return;
+    }
+
+    const isErrorSubtext = /(error|quota|failed|blocked|rate limit|overage|额度|配额|失败|报错|阻断)/i.test(subtext);
+    const hasApprovalBadge = Boolean(
+      row.querySelector('[data-testid*="approval"], [data-testid*="waiting"], [data-status="waiting"]')
+    );
+    const isWaiting = hasApprovalBadge || /(needs approval|waiting for|approval required|等待确认|待确认|需要批准)/i.test(subtext);
+
+    if (isErrorSubtext && !isWaiting) {
+      blocked.set(id, { id, title, status: 'blocked', subtext, el: row });
+      return;
+    }
+
+    const hasSpinner = hasVisibleSpinner(row);
+    const isRunning = hasSpinner || /(using browser|running|working|thinking|generating|subagent|运行中|思考中|处理中|浏览器)/i.test(subtext);
+
+    if (isWaiting) {
+      live.set(id, { id, title, status: 'waiting', subtext, el: row });
+    } else if (isRunning) {
+      live.set(id, { id, title, status: 'running', subtext, el: row });
+    }
+  });
+
+  if (activeId) {
+    if (activeBlockerReason) {
+      live.delete(activeId);
+      if (!blocked.has(activeId)) {
+        blocked.set(activeId, {
+          id: activeId,
+          title: getActiveConvTitle(),
+          status: 'blocked',
+          subtext: activeBlockerReason,
+          el: null
+        });
+      }
+    } else if (!live.has(activeId)) {
+      const shimmerText = getActiveShimmerText(convView);
+      if (hasActiveStopBtn || shimmerText) {
+        live.set(activeId, {
+          id: activeId,
+          title: getActiveConvTitle(),
+          status: 'running',
+          subtext: shimmerText,
+          el: null
+        });
+      }
+    }
+  }
+
+  return { live, blocked };
+}
+
+let instance = null;
+
+function mount(ctx) {
+  const cfg = Object.assign({}, DEFAULT_CONFIG, ctx.config || {});
+  const t = ctx.createTranslator(MESSAGES);
+
+  let expanded = false;
+  let lastStateCls = 'mavity-island-idle';
+  let lastPillText = '';
+  let carouselIdx = 0;
+  const autoRotate = cfg.autoRotate !== false;
+  const tracked = new Map();
+  let externalTasks = [];
+  let demoTimers = [];
+  let bumpTimer = null;
+
+  // Build persistent Split-Island DOM structure ONCE (Dock -> Main Island + Satellite Bubble)
+  const dock = document.createElement('div');
+  dock.id = 'mavity-island-dock';
+
+  const island = document.createElement('div');
+  island.id = 'mavity-island';
+  island.className = 'mavity-island-idle';
+  island.innerHTML =
+    '<div class="mavity-di-bar" data-action="toggle">' +
+      '<span class="mavity-di-indicator"></span>' +
+      '<span class="mavity-di-badge" style="display:none"></span>' +
+      '<span class="mavity-di-text"></span>' +
+      '<span class="mavity-di-timer"></span>' +
+    '</div>' +
+    '<div class="mavity-di-collapse"><div class="mavity-di-collapse-inner"><div class="mavity-di-body">' +
+      '<div class="mavity-di-subhead">' +
+        '<span class="mavity-di-card-title">' + escapeHtml(t('cardTitle')) + '</span>' +
+        '<span class="mavity-di-count">0</span>' +
+      '</div>' +
+      '<div class="mavity-di-list"></div>' +
+    '</div></div></div>';
+
+  const satellite = document.createElement('button');
+  satellite.id = 'mavity-island-satellite';
+  satellite.type = 'button';
+  satellite.innerHTML = '<span class="mavity-sat-dot"></span><span class="mavity-sat-label">+1</span>';
+
+  dock.appendChild(island);
+  dock.appendChild(satellite);
+
+  const badgeEl = island.querySelector('.mavity-di-badge');
+  const textEl = island.querySelector('.mavity-di-text');
+  const timerEl = island.querySelector('.mavity-di-timer');
+  const countEl = island.querySelector('.mavity-di-count');
+  const listEl = island.querySelector('.mavity-di-list');
+  const satLabelEl = satellite.querySelector('.mavity-sat-label');
+
+  function triggerBump() {
+    clearTimeout(bumpTimer);
+    island.classList.add('mavity-island-bump');
+    bumpTimer = setTimeout(() => {
+      island.classList.remove('mavity-island-bump');
+    }, 220);
+  }
+
+  function jumpToConversation(taskId) {
+    const row = document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="' + taskId + '"]');
+    if (row) {
+      const clickable = row.querySelector('a, button') || row;
+      clickable.click();
+      expanded = false;
+      render();
+    }
+  }
+
+  function updateAnchorPosition() {
+    const convView = document.querySelector('[data-testid="conversation-view"]') ||
+      document.querySelector('[data-testid="autoscroll-viewport"]');
+    if (convView) {
+      const r = convView.getBoundingClientRect();
+      if (r.width > 220) {
+        dock.style.setProperty('--mavity-island-x', Math.round(r.left + r.width / 2) + 'px');
+        return;
+      }
+    }
+    dock.style.setProperty('--mavity-island-x', '50%');
+  }
+
+  async function fetchExternalTasks() {
+    if (!cfg.bridgeUrl) return;
+    try {
+      const res = await fetch(cfg.bridgeUrl + '/api/tasks/live');
+      if (!res.ok) return;
+      const data = await res.json();
+      externalTasks = Array.isArray(data.tasks) ? data.tasks : [];
+    } catch (_) {
+      externalTasks = [];
+    }
+  }
+
+  function pollAndUpdate() {
+    updateAnchorPosition();
+    const now = Date.now();
+    const { live, blocked } = scanLiveTasks();
+
+    // Merge external IDE / ConversationService tasks reported to local bridge
+    for (const ext of externalTasks) {
+      if (!ext || !ext.id) continue;
+      const rawId = ext.id.replace(/^ide:/, '');
+      if (blocked.has(ext.id) || blocked.has(rawId)) continue;
+      const labelPrefix = ext.source ? '[' + ext.source + '] ' : '';
+      live.set(ext.id, {
+        id: ext.id,
+        title: labelPrefix + (ext.title || 'Task'),
+        status: ext.status === 'waiting' ? 'waiting' : 'running',
+        subtext: ext.subtext || ext.source || '',
+        el: null
+      });
+    }
+
+    fetchExternalTasks();
+
+    for (const [id, info] of live.entries()) {
+      const prev = tracked.get(id);
+      tracked.set(id, {
+        id,
+        title: info.title,
+        status: info.status,
+        subtext: info.subtext,
+        startedAt: prev && (prev.status === 'running' || prev.status === 'waiting') ? prev.startedAt : now,
+        finishedAt: null,
+        isDemo: false
+      });
+    }
+
+    for (const [id, item] of tracked.entries()) {
+      if (item.isDemo) continue;
+      if ((item.status === 'running' || item.status === 'waiting') && !live.has(id)) {
+        const blockInfo = blocked.get(id) || blocked.get(id.replace(/^ide:/, ''));
+        if (blockInfo) {
+          item.status = 'blocked';
+          item.subtext = blockInfo.subtext || '';
+          item.finishedAt = now;
+        } else {
+          item.status = 'done';
+          item.finishedAt = now;
+        }
+      } else if ((item.status === 'done' || item.status === 'blocked') && item.finishedAt && now - item.finishedAt > cfg.completedKeepMs) {
+        tracked.delete(id);
+      }
+    }
+
+    render();
+  }
+
+  function render() {
+    const now = Date.now();
+    const tasks = Array.from(tracked.values());
+    const waiting = tasks.filter((x) => x.status === 'waiting');
+    const running = tasks.filter((x) => x.status === 'running');
+    const blockedList = tasks.filter((x) => x.status === 'blocked');
+    const done = tasks.filter((x) => x.status === 'done');
+
+    let stateCls = 'mavity-island-idle';
+    let pillText = t('idlePill');
+    let timerText = '';
+    let badgeText = '';
+
+    const activeQueue = waiting.concat(running);
+
+    if (activeQueue.length > 0) {
+      const idx = carouselIdx % activeQueue.length;
+      const cur = activeQueue[idx];
+      stateCls = cur.status === 'waiting' ? 'mavity-island-waiting' : 'mavity-island-running';
+      pillText = cur.status === 'waiting' ? t('waitingSingle', cur.title) : t('runningSingle', cur.title);
+      timerText = formatElapsed(now - cur.startedAt);
+      if (activeQueue.length > 1) {
+        badgeText = (idx + 1) + '/' + activeQueue.length;
+      }
+    } else if (blockedList.length > 0) {
+      stateCls = 'mavity-island-blocked';
+      pillText = t('blockedSingle', blockedList[0].title);
+    } else if (done.length > 0) {
+      stateCls = 'mavity-island-done';
+      pillText = t('completedSingle', done[0].title);
+    }
+
+    if (stateCls !== lastStateCls) {
+      lastStateCls = stateCls;
+      triggerBump();
+    }
+
+    island.classList.remove('mavity-island-idle', 'mavity-island-running', 'mavity-island-waiting', 'mavity-island-blocked', 'mavity-island-done');
+    island.classList.add(stateCls);
+    island.classList.toggle('mavity-island-expanded', expanded);
+
+    if (pillText !== lastPillText) {
+      lastPillText = pillText;
+      textEl.textContent = pillText;
+      textEl.classList.remove('mavity-di-swap');
+      void textEl.offsetWidth;
+      textEl.classList.add('mavity-di-swap');
+    }
+    // Update Detached Satellite Bubble (visible when 2+ active tasks & collapsed)
+    if (!expanded && activeQueue.length >= 2) {
+      const nextIdx = (carouselIdx + 1) % activeQueue.length;
+      const nextTask = activeQueue[nextIdx];
+      const extraCount = activeQueue.length - 1;
+      satLabelEl.textContent = extraCount === 1
+        ? (nextTask.title.startsWith('[IDE]') ? 'IDE' : '+1')
+        : '+' + extraCount;
+      satellite.title = t('satTooltip', nextTask.title);
+      satellite.classList.add('mavity-sat-visible');
+      satellite.classList.toggle('mavity-sat-waiting', nextTask.status === 'waiting');
+    } else {
+      satellite.classList.remove('mavity-sat-visible', 'mavity-sat-waiting');
+    }
+
+    badgeEl.textContent = badgeText;
+    badgeEl.style.display = badgeText ? '' : 'none';
+    timerEl.textContent = timerText;
+    timerEl.style.display = timerText ? '' : 'none';
+
+    const ordered = waiting.concat(running, blockedList, done);
+    countEl.textContent = String(ordered.length);
+
+    listEl.innerHTML = ordered.length > 0
+      ? ordered.map((item) => {
+          const statusLabel = item.status === 'waiting'
+            ? t('statusWaiting')
+            : item.status === 'running'
+              ? t('statusRunning') + ' · ' + formatElapsed(now - item.startedAt)
+              : item.status === 'blocked'
+                ? t('statusBlocked')
+                : t('statusDone');
+          return (
+            '<div class="mavity-di-task" data-jump-id="' + escapeHtml(item.id) + '" title="' + escapeHtml(t('jumpTooltip')) + '">' +
+              '<span class="mavity-di-task-dot ' + item.status + '"></span>' +
+              '<div class="mavity-di-task-info">' +
+                '<div class="mavity-di-task-title">' + escapeHtml(item.title) + '</div>' +
+                '<div class="mavity-di-task-meta">' + escapeHtml(statusLabel + (item.subtext ? ' · ' + item.subtext : '')) + '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div class="mavity-di-empty">' + escapeHtml(t('empty')) + '</div>';
+  }
+
+  function runDemo() {
+    demoTimers.forEach(clearTimeout);
+    demoTimers = [];
+    expanded = false;
+    const d1 = 'demo-task-1';
+    const d2 = 'demo-task-2';
+    const start = Date.now();
+    tracked.set(d1, {
+      id: d1,
+      title: ctx.locale === 'zh' ? '批量处理与发布任务' : 'Building & Deploying Feature',
+      status: 'running',
+      subtext: ctx.locale === 'zh' ? '正在执行步骤 2/3' : 'Running step 2/3',
+      startedAt: start,
+      finishedAt: null,
+      isDemo: true
+    });
+    render();
+
+    // 1.5s later: second IDE task spawns -> Satellite bubble splits off!
+    demoTimers.push(setTimeout(() => {
+      tracked.set(d2, {
+        id: d2,
+        title: '[IDE] ' + (ctx.locale === 'zh' ? '单元测试与构建校验' : 'Unit Tests & Build'),
+        status: 'running',
+        subtext: 'IDE',
+        startedAt: Date.now(),
+        finishedAt: null,
+        isDemo: true
+      });
+      render();
+    }, 1500));
+
+    demoTimers.push(setTimeout(() => {
+      const item = tracked.get(d1);
+      if (item) {
+        item.status = 'waiting';
+        item.subtext = ctx.locale === 'zh' ? '需要你确认文件修改' : 'Waiting for approval';
+        render();
+      }
+    }, 4800));
+
+    demoTimers.push(setTimeout(() => {
+      tracked.delete(d2);
+      const item = tracked.get(d1);
+      if (item) {
+        item.status = 'done';
+        item.subtext = '';
+        item.finishedAt = Date.now();
+        render();
+      }
+    }, 8000));
+
+    demoTimers.push(setTimeout(() => {
+      tracked.delete(d1);
+      render();
+    }, 11500));
+  }
+
+  satellite.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    carouselIdx++;
+    triggerBump();
+    render();
+  });
+
+  island.addEventListener('click', (ev) => {
+    const taskEl = ev.target.closest('[data-jump-id]');
+    if (taskEl) {
+      ev.stopPropagation();
+      jumpToConversation(taskEl.getAttribute('data-jump-id'));
+      return;
+    }
+    const actEl = ev.target.closest('[data-action]');
+    if (!actEl) return;
+    ev.stopPropagation();
+    const action = actEl.getAttribute('data-action');
+    if (action === 'toggle') {
+      expanded = !expanded;
+      render();
+    }
+  });
+
+  function onDocClick(ev) {
+    if (!expanded) return;
+    if (dock.contains(ev.target)) return;
+    expanded = false;
+    render();
+  }
+  document.addEventListener('click', onDocClick);
+
+  window.addEventListener('resize', updateAnchorPosition, { passive: true });
+  document.body.appendChild(dock);
+  const pollTimer = setInterval(pollAndUpdate, cfg.pollIntervalMs);
+  const rotateTimer = setInterval(() => {
+    if (autoRotate && !expanded) {
+      carouselIdx++;
+      render();
+    }
+  }, 3500);
+  pollAndUpdate();
+
+  window.__MAVITY_ISLAND__ = {
+    expand: () => { expanded = true; render(); },
+    collapse: () => { expanded = false; render(); },
+    toggle: () => { expanded = !expanded; render(); },
+    demo: runDemo
+  };
+
+  instance = {
+    cleanup() {
+      clearInterval(pollTimer);
+      clearInterval(rotateTimer);
+      clearTimeout(bumpTimer);
+      demoTimers.forEach(clearTimeout);
+      window.removeEventListener('resize', updateAnchorPosition);
+      document.removeEventListener('click', onDocClick);
+      dock.remove();
+      delete window.__MAVITY_ISLAND__;
+    }
+  };
+}
+
+function unmount() {
+  if (instance && typeof instance.cleanup === 'function') {
+    instance.cleanup();
+    instance = null;
+  }
+}
+
+module.exports = {
+  name: 'dynamic-island',
+  mount,
+  unmount
+};

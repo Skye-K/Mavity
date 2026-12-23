@@ -1,0 +1,42 @@
+/* Mavity Unit: privacy-blur
+ * Alt+P one-click privacy blur for screen sharing, meetings, and demo recordings.
+ */
+
+html[data-mavity-privacy="true"] [data-testid="conversation-row-sidebar"],
+html[data-mavity-privacy="true"] [data-testid="project-header-name"],
+html[data-mavity-privacy="true"] .mavity-tree-label,
+html[data-mavity-privacy="true"] [data-testid="breadcrumb-segment"],
+html[data-mavity-privacy="true"] .mavity-pf-path-bar,
+html[data-mavity-privacy="true"] .mavity-pf-row-name {
+  filter: blur(6px) !important;
+  user-select: none !important;
+  transition: filter 0.15s ease;
+}
+
+#mavity-privacy-pill {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483646;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--primary-foreground, #ffffff);
+  background: var(--primary, #2f75c3);
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 80%, #000);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+  user-select: none;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+html[data-mavity-privacy="true"] #mavity-privacy-pill {
+  display: inline-flex;
+}

@@ -1,0 +1,50 @@
+'use strict';
+
+const MESSAGES = {
+  en: {
+    title: 'Quick Capture',
+    placeholder: 'Type a reminder or idea...',
+    modeChat: 'Send to Chat (AI Organize)',
+    modeDirect: 'Write to Markdown Directly',
+    dueLabel: 'Remind on',
+    priorityLabel: 'Priority',
+    priHigh: 'High',
+    priMed: 'Medium',
+    priLow: 'Low',
+    autoSendLabel: 'Auto-send in chat',
+    saveChatBtn: 'Insert into Chat',
+    saveDirectBtn: 'Save to Markdown',
+    insertedOk: 'Inserted into chat composer',
+    noComposerErr: 'Chat input box not found on current page.',
+    savedOk: (file) => 'Saved to ' + file + ' & synced',
+    bridgeErr: 'Local bridge offline or no Markdown file configured.',
+    hint: 'Enter Submit · Esc Close',
+    buildPrompt: (title) =>
+      'Please normalize the following reminder (infer priority, reminder schedule/date, and action checklist) and append it to my todo Markdown file:\n' +
+      title
+  },
+  zh: {
+    title: '随手记 · 提醒事项',
+    placeholder: '输入待办或灵感，默认交由对话规范化后写入待办...',
+    modeChat: '发送到对话规范化',
+    modeDirect: '直接写入 MD',
+    dueLabel: '提醒日期',
+    priorityLabel: '优先级',
+    priHigh: '高',
+    priMed: '中',
+    priLow: '低',
+    autoSendLabel: '自动发送消息',
+    saveChatBtn: '填入对话',
+    saveDirectBtn: '直写待办',
+    insertedOk: '已填入对话输入框，等待 AI 规范化写入',
+    noComposerErr: '当前页面未找到对话输入框',
+    savedOk: (file) => '已直接追加至 ' + file + ' 并同步',
+    bridgeErr: '本地桥接未启动或未配置待办 Markdown 文件',
+    hint: 'Enter 提交 · Esc 关闭',
+    buildPrompt: (title) =>
+      '请帮我把以下事项规范化（自动判断优先级、提醒日期/节奏、补充状态并拆解跟进清单）并追加到待办事项 Markdown 文件中：\n' +
+      title
+  }
+};
+
+module.exports = { MESSAGES };

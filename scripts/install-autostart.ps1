@@ -56,4 +56,6 @@ $lnk.Save()
 Write-Host '[Mavity] Installed seamless auto-attach!'
 Write-Host "  - Login daemon : $startupVbs"
 Write-Host "  - Shortcut     : $desktopShortcut"
-Write-Host 'Next time you click "Antigravity (Mavity)" on your Desktop, Mavity will auto-attach silently with zero console window.'
+Write-Host 'Starting background auto-attach daemon now...'
+Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$startupVbs`"" -WindowStyle Hidden
+Write-Host 'Done! Mavity will now auto-attach whenever Antigravity opens or restarts (including account switches).'
