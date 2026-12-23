@@ -82,9 +82,21 @@ function isInsideChatProse(el) {
   );
 }
 
-function detectQuotaBlocker(paneRoot) {
+function getLastUserMessageEl(root) {
+  if (!root) return null;
+  const msgs = root.querySelectorAll('[data-testid="user-message"]');
+  return msgs.length > 0 ? msgs[msgs.length - 1] : null;
+}
+
+function isAfterEl(node, refEl) {
+  if (!refEl) return true;
+  if (!node || node === refEl) return false;
+  return Boolean(refEl.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+function detectQuotaBlocker(paneRoot, convView) {
   if (!paneRoot) return '';
-  // 1. Exact quota banner action buttons outside chat message bubbles
+  // 1. Live bottom quota banner action buttons outside chat message bubbles (never historical)
   const btns = paneRoot.querySelectorAll('button, a');
   for (let i = 0; i < btns.length; i++) {
     const btn = btns[i];
@@ -94,14 +106,20 @@ function detectQuotaBlocker(paneRoot) {
       return 'Baseline model quota reached';
     }
   }
-  // 2. Visible quota alert heading outside chat message bubbles
+  // 2. Visible quota alert heading: ignore historical errors from earlier turns before the last user message!
+  const lastUserMsg = getLastUserMessageEl(convView || paneRoot);
   const candidates = paneRoot.querySelectorAll('[role="alert"], [class*="banner"], [class*="quota"], [class*="error"], div, span, p');
   for (let i = candidates.length - 1; i >= 0; i--) {
     const el = candidates[i];
     if (el.children.length > 3 || isInsideChatProse(el) || !isVisibleEl(el)) continue;
     const txt = (el.textContent || '').trim();
-    if (txt.length > 0 && txt.length < 220 && /(Baseline model quota reached|Your plan's baseline quota will refresh|Error\s*Individual quota reached)/i.test(txt)) {
-      return txt.slice(0, 64);
+    if (txt.length > 0 && txt.length < 220) {
+      if (/(Baseline model quota reached|Your plan's baseline quota will refresh)/i.test(txt)) {
+        return txt.slice(0, 64);
+      }
+      if (/Error\s*Individual quota reached/i.test(txt) && isAfterEl(el, lastUserMsg)) {
+        return txt.slice(0, 64);
+      }
     }
   }
   return '';
@@ -117,31 +135,48 @@ function hasVisibleSpinner(row) {
 
 function getActiveShimmerText(convView) {
   if (!convView) return '';
+  const lastUserMsg = getLastUserMessageEl(convView);
   const shimmers = Array.from(convView.querySelectorAll('.shimmer-text-content')).filter(
-    (el) => !isInsideChatProse(el) && isVisibleEl(el)
+    (el) => !isInsideChatProse(el) && isVisibleEl(el) && isAfterEl(el, lastUserMsg)
   );
-  if (shimmers.length === 0) return '';
-  const lastShimmer = shimmers[shimmers.length - 1];
-  const shimmerText = (lastShimmer.textContent || '').trim();
-  if (!shimmerText || /^(Error|Failed|Stopped|Cancelled)/i.test(shimmerText) || /quota reached/i.test(shimmerText)) {
-    return '';
+
+  // Also detect live background subagent/task footer badges (e.g. "2 subagents/tasks running")
+  let activeNode = shimmers.length > 0 ? shimmers[shimmers.length - 1] : null;
+  let activeText = activeNode ? (activeNode.textContent || '').trim() : '';
+
+  if (!activeText || /^(Error|Failed|Stopped|Cancelled)/i.test(activeText) || /quota reached/i.test(activeText)) {
+    activeNode = null;
+    activeText = '';
+    const nodes = convView.querySelectorAll('button, span, div');
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i];
+      if (n.children.length > 2 || isInsideChatProse(n) || !isVisibleEl(n) || !isAfterEl(n, lastUserMsg)) continue;
+      const txt = (n.textContent || '').trim();
+      if (txt.length > 0 && txt.length < 60 && /^\d+\s+subagents?(?:\/tasks?)?\s+running$/i.test(txt)) {
+        activeNode = n;
+        activeText = txt;
+        break;
+      }
+    }
   }
 
-  // If a visible error step appears AFTER the last shimmer in DOM order, the shimmer is stale
+  if (!activeNode || !activeText) return '';
+
+  // If a visible error step appears AFTER the active node in DOM order, it is stale
   const errorNodes = convView.querySelectorAll('div, span, p');
   for (let i = errorNodes.length - 1; i >= 0; i--) {
     const node = errorNodes[i];
     if (node.children.length > 2 || isInsideChatProse(node) || !isVisibleEl(node)) continue;
     const txt = (node.textContent || '').trim();
     if (txt.length > 0 && txt.length < 240 && /^Error\s*(ID:|Individual quota reached|from )/i.test(txt)) {
-      if (lastShimmer.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) {
+      if (activeNode.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) {
         return '';
       }
       break;
     }
   }
 
-  return shimmerText.slice(0, 64);
+  return activeText.slice(0, 64);
 }
 
 function scanLiveTasks() {
@@ -156,7 +191,7 @@ function scanLiveTasks() {
   const hasActiveStopBtn = Boolean(stopBtn && !stopBtn.disabled && isVisibleEl(stopBtn));
   const convView = document.querySelector('[data-testid="conversation-view"]');
   const paneRoot = (convView && convView.parentElement) || convView || (box && box.parentElement);
-  const activeBlockerReason = (!hasActiveStopBtn && activeId) ? detectQuotaBlocker(paneRoot) : '';
+  const activeBlockerReason = (!hasActiveStopBtn && activeId) ? detectQuotaBlocker(paneRoot, convView) : '';
 
   const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"]');
   rows.forEach((row) => {
