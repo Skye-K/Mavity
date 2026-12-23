@@ -27,6 +27,7 @@ const DYNAMIC_STYLE_ID = 'mavity-theme-studio-vars';
 function loadState(storageKey, cfg) {
   const defaults = {
     themeId: cfg.defaultTheme || 'native',
+    colorMode: 'auto', // 'auto' | 'light' | 'dark'
     wallpaperId: cfg.defaultWallpaper || 'none',
     customWallpaper: cfg.defaultCustomWallpaper || '',
     customWallpaperType: 'image', // 'image' | 'video'
@@ -211,6 +212,10 @@ function mount(ctx) {
   function applyThemeAndWallpaper() {
     const html = document.documentElement;
     const theme = THEMES.find((t) => t.id === st.themeId) || THEMES[0];
+    const modeOverride = st.colorMode === 'light' || st.colorMode === 'dark' ? st.colorMode : 'auto';
+    const effectiveMode = modeOverride !== 'auto'
+      ? modeOverride
+      : (theme.mode === 'dark' || (theme.mode === 'auto' && detectNativeIsDark()) ? 'dark' : 'light');
     const wpInfo = resolveWallpaperInfo();
     const hasWallpaper = wpInfo.active;
 
@@ -219,8 +224,7 @@ function mount(ctx) {
       html.setAttribute('data-mavity-wallpaper-active', 'true');
       wpLayer.classList.add('mavity-wp-active');
       wpLayer.style.setProperty('--mavity-wp-blur', st.blurPx + 'px');
-      const isDark = theme.mode === 'dark' || (theme.mode === 'auto' && detectNativeIsDark());
-      const scrimRgb = isDark ? '0, 0, 0' : '255, 255, 255';
+      const scrimRgb = effectiveMode === 'dark' ? '0, 0, 0' : '255, 255, 255';
       wpLayer.style.setProperty('--mavity-wp-scrim', 'rgba(' + scrimRgb + ', ' + st.scrimOpacity + ')');
 
       if (wpInfo.kind === 'video') {
@@ -255,42 +259,98 @@ function mount(ctx) {
     const sidebarAlpha = Math.min(0.96, Math.max(0.2, alpha - 0.06));
     const cardAlpha = Math.min(0.96, Math.max(0.35, alpha + 0.08));
 
-    if (theme.vars) {
-      html.setAttribute('data-mavity-theme-active', theme.id);
-      html.setAttribute('data-mavity-theme-mode', theme.mode || 'light');
-      declarations.push('color-scheme: ' + theme.mode + ' !important;');
+    const modeFlipped = modeOverride !== 'auto' && theme.vars && theme.mode !== modeOverride;
+    const fallbackDarkVars = {
+      '--background': '#14161d',
+      '--content': '#14161d',
+      '--shell': '#101218',
+      '--sidebar': '#101218',
+      '--card': '#1b1e28',
+      '--card-border': 'rgba(255, 255, 255, 0.09)',
+      '--border': 'rgba(255, 255, 255, 0.08)',
+      '--foreground': '#eef0f6',
+      '--secondary': 'rgba(255, 255, 255, 0.07)',
+      '--secondary-foreground': '#c8cddc',
+      '--muted': 'rgba(255, 255, 255, 0.05)',
+      '--muted-foreground': '#8e95aa',
+      '--placeholder': '#6d7488',
+      '--glass': '#1b1e28',
+      '--onyx-frame': '#111319',
+      '--onyx-raised': '#212532',
+      '--onyx-key': '#212532',
+      '--ag-host-chat-bg': '#14161d'
+    };
+    const fallbackLightVars = {
+      '--background': '#f8f9fb',
+      '--content': '#f8f9fb',
+      '--shell': '#f1f3f6',
+      '--sidebar': '#f1f3f6',
+      '--card': '#ffffff',
+      '--card-border': 'rgba(15, 23, 42, 0.08)',
+      '--border': 'rgba(15, 23, 42, 0.07)',
+      '--foreground': '#18181b',
+      '--secondary': 'rgba(15, 23, 42, 0.05)',
+      '--secondary-foreground': '#3f3f46',
+      '--muted': 'rgba(15, 23, 42, 0.04)',
+      '--muted-foreground': '#71717a',
+      '--placeholder': '#9ca3af',
+      '--glass': '#ffffff',
+      '--onyx-frame': '#f1f3f6',
+      '--onyx-raised': '#ffffff',
+      '--onyx-key': '#ffffff',
+      '--ag-host-chat-bg': '#f8f9fb'
+    };
 
-      for (const [k, v] of Object.entries(theme.vars)) {
+    if (theme.vars || modeOverride !== 'auto') {
+      html.setAttribute('data-mavity-theme-active', theme.vars ? theme.id : ('override-' + effectiveMode));
+      html.setAttribute('data-mavity-theme-mode', effectiveMode);
+      declarations.push('color-scheme: ' + effectiveMode + ' !important;');
+
+      const mergedVars = Object.assign(
+        {},
+        theme.vars || {},
+        (!theme.vars || modeFlipped) ? (effectiveMode === 'dark' ? fallbackDarkVars : fallbackLightVars) : {}
+      );
+      // Preserve theme accent colors (--primary, --link) even when flipping light <-> dark
+      if (theme.vars) {
+        if (theme.vars['--primary']) mergedVars['--primary'] = theme.vars['--primary'];
+        if (theme.vars['--primary-foreground']) mergedVars['--primary-foreground'] = theme.vars['--primary-foreground'];
+        if (theme.vars['--link']) mergedVars['--link'] = theme.vars['--link'];
+      }
+
+      for (const [k, v] of Object.entries(mergedVars)) {
         declarations.push(k + ': ' + v + ' !important;');
       }
 
       // Unify common third-party Antigravity plugin CSS tokens in main DOM
       if (cfg.syncThirdPartyPlugins !== false) {
-        declarations.push('--ag-pt-bg-card: ' + (theme.vars['--card'] || 'var(--card)') + ' !important;');
-        declarations.push('--ag-pt-bg-elev: ' + (theme.vars['--onyx-raised'] || 'var(--card)') + ' !important;');
-        declarations.push('--ag-pt-bg-input: ' + (theme.vars['--onyx-raised'] || 'var(--card)') + ' !important;');
-        declarations.push('--ag-pt-border: ' + (theme.vars['--border'] || 'var(--border)') + ' !important;');
-        declarations.push('--ag-pt-border-strong: ' + (theme.vars['--card-border'] || 'var(--card-border)') + ' !important;');
-        declarations.push('--ag-pt-text-1: ' + (theme.vars['--foreground'] || 'var(--foreground)') + ' !important;');
-        declarations.push('--ag-pt-text-2: ' + (theme.vars['--secondary-foreground'] || 'var(--secondary-foreground)') + ' !important;');
-        declarations.push('--ag-pt-text-3: ' + (theme.vars['--muted-foreground'] || 'var(--muted-foreground)') + ' !important;');
-        declarations.push('--ag-hs-surface: ' + (theme.vars['--card'] || 'var(--card)') + ' !important;');
-        declarations.push('--t-accent: ' + (theme.vars['--primary'] || 'var(--primary)') + ' !important;');
-        declarations.push('--t-text: ' + (theme.vars['--foreground'] || 'var(--foreground)') + ' !important;');
-        declarations.push('--t-badge-bg: color-mix(in srgb, ' + (theme.vars['--primary'] || '#2f75c3') + ' 14%, transparent) !important;');
-        declarations.push('--t-cap-bg: ' + (theme.vars['--muted'] || 'var(--muted)') + ' !important;');
+        declarations.push('--ag-pt-bg-card: ' + (mergedVars['--card'] || 'var(--card)') + ' !important;');
+        declarations.push('--ag-pt-bg-elev: ' + (mergedVars['--onyx-raised'] || 'var(--card)') + ' !important;');
+        declarations.push('--ag-pt-bg-input: ' + (mergedVars['--onyx-raised'] || 'var(--card)') + ' !important;');
+        declarations.push('--ag-pt-border: ' + (mergedVars['--border'] || 'var(--border)') + ' !important;');
+        declarations.push('--ag-pt-border-strong: ' + (mergedVars['--card-border'] || 'var(--card-border)') + ' !important;');
+        declarations.push('--ag-pt-text-1: ' + (mergedVars['--foreground'] || 'var(--foreground)') + ' !important;');
+        declarations.push('--ag-pt-text-2: ' + (mergedVars['--secondary-foreground'] || 'var(--secondary-foreground)') + ' !important;');
+        declarations.push('--ag-pt-text-3: ' + (mergedVars['--muted-foreground'] || 'var(--muted-foreground)') + ' !important;');
+        declarations.push('--ag-hs-surface: ' + (mergedVars['--card'] || 'var(--card)') + ' !important;');
+        declarations.push('--t-accent: ' + (mergedVars['--primary'] || 'var(--primary)') + ' !important;');
+        declarations.push('--t-text: ' + (mergedVars['--foreground'] || 'var(--foreground)') + ' !important;');
+        declarations.push('--t-badge-bg: color-mix(in srgb, ' + (mergedVars['--primary'] || '#2f75c3') + ' 14%, transparent) !important;');
+        declarations.push('--t-cap-bg: ' + (mergedVars['--muted'] || 'var(--muted)') + ' !important;');
       }
 
-      if (hasWallpaper && theme.surfaceRgb) {
-        // Keep outer --background/--shell transparent so nested Antigravity containers don't stack 3x opacity to 99%!
+      if (hasWallpaper) {
+        const surfRgb = (!modeFlipped && theme.surfaceRgb) ? theme.surfaceRgb : (effectiveMode === 'dark' ? '20, 22, 29' : '248, 249, 251');
+        const sideRgb = (!modeFlipped && theme.sidebarRgb) ? theme.sidebarRgb : (effectiveMode === 'dark' ? '16, 18, 24' : '241, 243, 246');
+        const cardRgb = (!modeFlipped && theme.cardRgb) ? theme.cardRgb : (effectiveMode === 'dark' ? '27, 30, 40' : '255, 255, 255');
         declarations.push('--background: transparent !important;');
         declarations.push('--shell: transparent !important;');
-        declarations.push('--content: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
-        declarations.push('--ag-host-chat-bg: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
-        declarations.push('--sidebar: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
-        declarations.push('--onyx-frame: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
-        declarations.push('--card: rgba(' + theme.cardRgb + ', ' + cardAlpha + ') !important;');
-        declarations.push('--glass: rgba(' + theme.cardRgb + ', ' + cardAlpha + ') !important;');
+        declarations.push('--content: rgba(' + surfRgb + ', ' + alpha + ') !important;');
+        declarations.push('--ag-host-chat-bg: rgba(' + surfRgb + ', ' + alpha + ') !important;');
+        declarations.push('--sidebar: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
+        declarations.push('--onyx-frame: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
+        declarations.push('--card: rgba(' + cardRgb + ', ' + cardAlpha + ') !important;');
+        declarations.push('--glass: rgba(' + cardRgb + ', ' + cardAlpha + ') !important;');
       }
     } else if (hasWallpaper) {
       html.setAttribute('data-mavity-theme-active', 'native-wallpaper');
@@ -478,10 +538,20 @@ function mount(ctx) {
 
     panel._mavityChatImages = chatImages;
 
+    const curMode = st.colorMode || 'auto';
+
     panel.innerHTML =
       '<div class="mavity-tp-header">' +
         '<div class="mavity-tp-title">' + ctx.icon('palette', { size: 14 }) + '<span>' + t('panelTitle') + '</span></div>' +
         '<button type="button" class="mavity-tp-close" data-action="close" title="' + t('close') + '">' + ctx.icon('close', { size: 13 }) + '</button>' +
+      '</div>' +
+      '<div class="mavity-tp-section">' +
+        '<div class="mavity-tp-section-label">' + t('sectionMode') + '</div>' +
+        '<div class="mavity-tp-seg">' +
+          '<button type="button" class="mavity-tp-seg-btn' + (curMode === 'auto' ? ' mavity-active' : '') + '" data-color-mode="auto">' + t('modeAuto') + '</button>' +
+          '<button type="button" class="mavity-tp-seg-btn' + (curMode === 'light' ? ' mavity-active' : '') + '" data-color-mode="light">' + t('modeLight') + '</button>' +
+          '<button type="button" class="mavity-tp-seg-btn' + (curMode === 'dark' ? ' mavity-active' : '') + '" data-color-mode="dark">' + t('modeDark') + '</button>' +
+        '</div>' +
       '</div>' +
       '<div class="mavity-tp-section">' +
         '<div class="mavity-tp-section-label">' + t('sectionThemes') + '</div>' +
@@ -536,8 +606,17 @@ function mount(ctx) {
   });
 
   panel.addEventListener('click', (ev) => {
-    const target = ev.target.closest('[data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
+    const target = ev.target.closest('[data-color-mode], [data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
     if (!target) return;
+
+    const colorMode = target.getAttribute('data-color-mode');
+    if (colorMode) {
+      st.colorMode = colorMode;
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      renderPanel();
+      return;
+    }
 
     const chatIdx = target.getAttribute('data-chat-img-idx');
     if (chatIdx !== null && panel._mavityChatImages) {
@@ -586,6 +665,7 @@ function mount(ctx) {
     } else if (action === 'reset') {
       st = {
         themeId: 'native',
+        colorMode: 'auto',
         wallpaperId: 'none',
         customWallpaper: '',
         customWallpaperType: 'image',
