@@ -326,10 +326,10 @@ const WALLPAPERS = [
     css: 'linear-gradient(-45deg, #e8f0e4, #cde0cc, #e6efe8, #b8d8c4, #f2f6ee)'
   },
   {
-    id: 'ink-slate',
-    name: '青石玄墨',
-    type: 'gradient',
-    css: 'radial-gradient(circle at 22% 18%, rgba(59, 130, 246, 0.32) 0%, transparent 48%), radial-gradient(circle at 82% 80%, rgba(100, 116, 139, 0.34) 0%, transparent 52%), linear-gradient(150deg, #0b1017 0%, #131c29 52%, #1a2433 100%)'
+    id: 'starlight-blue',
+    name: '星穹深蓝',
+    type: 'live',
+    css: 'linear-gradient(-45deg, #060b16, #0d1f3c, #153e75, #0c4a6e, #0a1428)'
   },
   {
     id: 'peach-xuan',

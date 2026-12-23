@@ -36,7 +36,7 @@ const MESSAGES = {
     'wp.ink-wash': 'Ink Wash',
     'wp.live-aurora': 'Live Aurora',
     'wp.live-matcha': 'Live Matcha',
-    'wp.ink-slate': 'Ink Slate',
+    'wp.starlight-blue': 'Starlight Blue',
     'wp.peach-xuan': 'Peach Xuan'
   },
   zh: {
@@ -74,7 +74,7 @@ const MESSAGES = {
     'wp.ink-wash': '水墨留白',
     'wp.live-aurora': '动态极光',
     'wp.live-matcha': '青岚流云',
-    'wp.ink-slate': '青石玄墨',
+    'wp.starlight-blue': '星穹深蓝',
     'wp.peach-xuan': '烟霞粉宣'
   }
 };
