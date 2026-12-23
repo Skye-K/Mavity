@@ -38,13 +38,11 @@ button[aria-label*="回到顶部"] {
   app-region: no-drag;
 }
 
-/* Handed off to Desktop Dynamic Island: smoothly retracts upward into the top bezel */
+/* Handed off to Desktop Dynamic Island: snap tucked-up immediately so Chromium never replays a frozen exit animation on restore */
 #mavity-island-dock.mavity-island-handoff {
   transform: translateX(-50%) translateY(-28px) scale(0.92);
   opacity: 0;
-  transition:
-    transform 0.26s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.2s ease;
+  transition: none !important;
 }
 
 #mavity-island-dock.mavity-island-handoff #mavity-island,

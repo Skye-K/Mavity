@@ -739,8 +739,12 @@ function mount(ctx) {
     }
     if (document.hidden) {
       setHandoffState(true);
-    } else if (document.hasFocus()) {
-      setHandoffState(false);
+    } else {
+      // Force layout commit while tucked at -28px/opacity:0, then release on next frame for a clean spring drop-in
+      if (handedOff) {
+        void dock.offsetWidth;
+        requestAnimationFrame(() => setHandoffState(false));
+      }
     }
     pushDesktopIslandState();
   }
