@@ -523,6 +523,11 @@ function Set-IslandVisible {
     Anchor-PrimaryMonitor
     if (-not $script:isShown) {
       $script:isShown = $true
+      # Reset opacity & slide BEFORE ShowWindow so DWM never paints a 1-frame Opacity=1 flash!
+      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+      $window.Opacity = 0.0
+      $dockSlide.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $null)
+      $dockSlide.Y = -22.0
       [void][MavityWin32]::ShowWindow($script:hwnd, 4) # SW_SHOWNOACTIVATE
       [void][MavityWin32]::SetWindowPos(
         $script:hwnd,
@@ -530,9 +535,8 @@ function Set-IslandVisible {
         0, 0, 0, 0,
         ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE -bor [MavityWin32]::SWP_SHOWWINDOW)
       )
-      $dockSlide.Y = -28
-      Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 580 'Back' 0.36
-      $opAnim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(260))))
+      Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 540 'Back' 0.34
+      $opAnim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(240))))
       $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $opAnim)
     }
   } else {
@@ -547,6 +551,8 @@ function Set-IslandVisible {
       $expandBody.Opacity = 0
       $topBar.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
       $topBar.Height = 34
+      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+      $window.Opacity = 0.0
       [void][MavityWin32]::ShowWindow($script:hwnd, 0) # SW_HIDE
     }
   }
