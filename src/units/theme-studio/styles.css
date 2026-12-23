@@ -37,7 +37,7 @@ html[data-mavity-wallpaper-active="true"] body {
   background: transparent !important;
 }
 
-html[data-mavity-wallpaper-active="true"] body > div:not(#mavity-wallpaper-layer):not(#mavity-theme-panel):not(#mavity-theme-fab):not(#mavity-status-badge):not(#mavity-control-center):not(#mavity-outline-panel):not(#mavity-outline-fab):not(#mavity-exporter-modal):not(#mavity-img-wp-action) {
+html[data-mavity-wallpaper-active="true"] body > #root {
   position: relative;
   z-index: 1;
 }
