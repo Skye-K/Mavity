@@ -12,6 +12,7 @@ const DEFAULT_CONFIG = {
   bridgeUrl: 'http://127.0.0.1:37821',
   defaultMode: 'chat', // 'chat' (AI normalize first) | 'direct' (append directly to MD)
   targetStorageKey: 'mavity:quick-capture:target',
+  pendingStorageKey: 'mavity:quick-capture:pending',
   targetConversationId: '',
   targetConversationTitle: ''
 };
@@ -90,7 +91,8 @@ function navigateToConversation(targetId, targetTitle) {
         return;
       }
       if (Date.now() > deadline) {
-        resolve(Boolean(box));
+        // Strictly verify we reached targetId — NEVER fall back to current wrong conversation!
+        resolve(nowConv.id === targetId && Boolean(box));
         return;
       }
       setTimeout(check, 120);
@@ -263,8 +265,23 @@ function mount(ctx) {
       if (targetConv.id && targetConv.id !== '__current__') {
         const cur = getActiveConvInfo();
         if (cur.id !== targetConv.id) {
+          // Persist pending payload in sessionStorage in case fallback navigation reloads the page
+          try {
+            sessionStorage.setItem(cfg.pendingStorageKey, JSON.stringify({
+              targetId: targetConv.id,
+              prompt,
+              autoSend,
+              ts: Date.now()
+            }));
+          } catch (_) {}
           statusEl.textContent = t('switchingStatus');
-          await navigateToConversation(targetConv.id, targetConv.title);
+          const reached = await navigateToConversation(targetConv.id, targetConv.title);
+          try { sessionStorage.removeItem(cfg.pendingStorageKey); } catch (_) {}
+          // Hard safety guard: NEVER inject into a non-target conversation!
+          if (!reached || getActiveConvInfo().id !== targetConv.id) {
+            statusEl.textContent = t('switchFailedErr');
+            return;
+          }
         }
       }
       close();
@@ -353,6 +370,26 @@ function mount(ctx) {
 
   window.addEventListener('keydown', onKeyDown, true);
   document.body.appendChild(backdrop);
+
+  // Resume pending delivery if target-chat navigation triggered a full page reload
+  try {
+    const rawPending = sessionStorage.getItem(cfg.pendingStorageKey);
+    if (rawPending) {
+      const pending = JSON.parse(rawPending);
+      if (pending && pending.targetId && Date.now() - (pending.ts || 0) < 15000) {
+        if (getActiveConvInfo().id === pending.targetId) {
+          sessionStorage.removeItem(cfg.pendingStorageKey);
+          setTimeout(() => {
+            if (getActiveConvInfo().id === pending.targetId) {
+              insertIntoChatComposer(pending.prompt, Boolean(pending.autoSend));
+            }
+          }, 450);
+        }
+      } else {
+        sessionStorage.removeItem(cfg.pendingStorageKey);
+      }
+    }
+  } catch (_) {}
 
   window.__MAVITY_CAPTURE__ = {
     open,
