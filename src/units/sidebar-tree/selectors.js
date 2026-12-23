@@ -159,6 +159,21 @@ function getActiveConversationId() {
   return m ? m[1] : null;
 }
 
+const IGNORED_MENTION_FOLDERS = new Set([
+  'src', 'scripts', 'script', 'node_modules', 'dist', 'build', 'out',
+  'data', 'assets', 'public', 'static', 'docs', 'doc', 'test', 'tests',
+  '__tests__', 'lib', 'utils', 'config', 'configs', 'bin', 'tmp', 'temp'
+]);
+
+function isIgnoredMentionFolder(name) {
+  if (!name) return true;
+  const trimmed = String(name).trim();
+  if (!trimmed) return true;
+  // Ignore dot-folders (.agents, .agent, .git, .vscode) and underscore-prefixed template/system folders
+  if (trimmed.startsWith('.') || trimmed.startsWith('_')) return true;
+  return IGNORED_MENTION_FOLDERS.has(trimmed.toLowerCase());
+}
+
 /**
  * Detect a subfolder name from `@`-mentioned folders/files in the active chat.
  * E.g. `file:///.../小说创作总工作区/认亲宴刚端茶，我把全豪门黑料投了屏` -> `认亲宴刚端茶，我把全豪门黑料投了屏`.
@@ -183,6 +198,7 @@ function detectActiveChatMentionFolder(projectLabel) {
       const projIdx = parts.lastIndexOf(projectLabel);
       if (projIdx !== -1 && projIdx + 1 < parts.length) {
         const nextSeg = parts[projIdx + 1];
+        if (isIgnoredMentionFolder(nextSeg)) return null;
         // If there is a segment after nextSeg, nextSeg is definitely a subfolder;
         // otherwise accept nextSeg if it's a folder mention (no file extension or has folder icon).
         if (projIdx + 2 < parts.length || isFolderIcon || !/\.[a-z0-9]{1,6}$/i.test(nextSeg)) {
@@ -193,7 +209,8 @@ function detectActiveChatMentionFolder(projectLabel) {
     }
 
     if (isFolderIcon) {
-      return parts[parts.length - 1];
+      const last = parts[parts.length - 1];
+      return isIgnoredMentionFolder(last) ? null : last;
     }
     return null;
   }
@@ -229,5 +246,6 @@ module.exports = {
   getConversationTitle,
   classifyRow,
   getActiveConversationId,
-  detectActiveChatMentionFolder
+  detectActiveChatMentionFolder,
+  isIgnoredMentionFolder
 };

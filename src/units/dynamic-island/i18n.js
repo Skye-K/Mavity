@@ -2,7 +2,7 @@
 
 const MESSAGES = {
   en: {
-    idlePill: 'Tasks · Idle',
+    idlePill: 'Idle',
     runningSingle: (title) => title,
     runningMulti: (n) => n + ' tasks running',
     waitingSingle: (title) => 'Needs Approval · ' + title,
@@ -23,7 +23,7 @@ const MESSAGES = {
     clearDone: 'Clear'
   },
   zh: {
-    idlePill: '任务监控 · 空闲',
+    idlePill: '空闲',
     runningSingle: (title) => title,
     runningMulti: (n) => n + ' 个任务运行中',
     waitingSingle: (title) => '待确认 · ' + title,

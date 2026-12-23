@@ -181,6 +181,17 @@ function mount(ctx) {
 
   let collapsedMap = loadCollapsedState(cfg.storageKey);
   let bindingsMap = loadCollapsedState(cfg.bindingsStorageKey);
+  // Auto-prune noisy hidden/code folder bindings (e.g. .agents, scripts, src)
+  let pruned = false;
+  for (const k of Object.keys(bindingsMap)) {
+    if (selectors.isIgnoredMentionFolder(bindingsMap[k])) {
+      delete bindingsMap[k];
+      pruned = true;
+    }
+  }
+  if (pruned) {
+    saveCollapsedState(cfg.bindingsStorageKey, bindingsMap);
+  }
   let debounceTimer = null;
   let scrollRaf = null;
   let observer = null;

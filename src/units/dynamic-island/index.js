@@ -201,6 +201,7 @@ function mount(ctx) {
 
   let expanded = false;
   let lastStateCls = 'mavity-island-idle';
+  let lastLeadingKey = '';
   let lastPillText = '';
   let carouselIdx = 0;
   const autoRotate = cfg.autoRotate !== false;
@@ -209,7 +210,17 @@ function mount(ctx) {
   let demoTimers = [];
   let bumpTimer = null;
 
-  // Build persistent Split-Island DOM structure ONCE (Dock -> Main Island + Satellite Bubble)
+  function renderSemanticGlyph(status, title, subtext) {
+    if (status === 'idle') return '<span class="mavity-di-dot"></span>';
+    if (status === 'waiting' || status === 'blocked') return ctx.icon('alert-circle', { size: 13 });
+    if (status === 'done') return ctx.icon('check', { size: 13 });
+    const combined = String(title || '') + ' ' + String(subtext || '');
+    if (/(using browser|browser|浏览器)/i.test(combined)) return ctx.icon('globe', { size: 12 });
+    if (/^\[IDE\]|\bIDE\b/i.test(combined)) return ctx.icon('terminal', { size: 12 });
+    return '<span class="mavity-di-wave"><i></i><i></i><i></i></span>';
+  }
+
+  // Build persistent Split-Island DOM structure ONCE (Dock -> Main Island + Perfect-Circle Satellite Bubble)
   const dock = document.createElement('div');
   dock.id = 'mavity-island-dock';
 
@@ -218,7 +229,7 @@ function mount(ctx) {
   island.className = 'mavity-island-idle';
   island.innerHTML =
     '<div class="mavity-di-bar" data-action="toggle">' +
-      '<span class="mavity-di-indicator"></span>' +
+      '<span class="mavity-di-leading"><span class="mavity-di-dot"></span></span>' +
       '<span class="mavity-di-badge" style="display:none"></span>' +
       '<span class="mavity-di-text"></span>' +
       '<span class="mavity-di-timer"></span>' +
@@ -234,11 +245,12 @@ function mount(ctx) {
   const satellite = document.createElement('button');
   satellite.id = 'mavity-island-satellite';
   satellite.type = 'button';
-  satellite.innerHTML = '<span class="mavity-sat-dot"></span><span class="mavity-sat-label">+1</span>';
+  satellite.innerHTML = '<span class="mavity-sat-label">+1</span>';
 
   dock.appendChild(island);
   dock.appendChild(satellite);
 
+  const leadingEl = island.querySelector('.mavity-di-leading');
   const badgeEl = island.querySelector('.mavity-di-badge');
   const textEl = island.querySelector('.mavity-di-text');
   const timerEl = island.querySelector('.mavity-di-timer');
@@ -358,10 +370,16 @@ function mount(ctx) {
     let badgeText = '';
 
     const activeQueue = waiting.concat(running);
+    let leadStatus = 'idle';
+    let leadTitle = '';
+    let leadSubtext = '';
 
     if (activeQueue.length > 0) {
       const idx = carouselIdx % activeQueue.length;
       const cur = activeQueue[idx];
+      leadStatus = cur.status;
+      leadTitle = cur.title;
+      leadSubtext = cur.subtext;
       stateCls = cur.status === 'waiting' ? 'mavity-island-waiting' : 'mavity-island-running';
       pillText = cur.status === 'waiting' ? t('waitingSingle', cur.title) : t('runningSingle', cur.title);
       timerText = formatElapsed(now - cur.startedAt);
@@ -369,11 +387,22 @@ function mount(ctx) {
         badgeText = (idx + 1) + '/' + activeQueue.length;
       }
     } else if (blockedList.length > 0) {
+      leadStatus = 'blocked';
+      leadTitle = blockedList[0].title;
+      leadSubtext = blockedList[0].subtext;
       stateCls = 'mavity-island-blocked';
       pillText = t('blockedSingle', blockedList[0].title);
     } else if (done.length > 0) {
+      leadStatus = 'done';
+      leadTitle = done[0].title;
       stateCls = 'mavity-island-done';
       pillText = t('completedSingle', done[0].title);
+    }
+
+    const leadingKey = leadStatus + '|' + (/(using browser|browser|浏览器)/i.test(leadTitle + ' ' + leadSubtext) ? 'b' : /^\[IDE\]|\bIDE\b/i.test(leadTitle + ' ' + leadSubtext) ? 'i' : 'w');
+    if (leadingKey !== lastLeadingKey) {
+      lastLeadingKey = leadingKey;
+      leadingEl.innerHTML = renderSemanticGlyph(leadStatus, leadTitle, leadSubtext);
     }
 
     if (stateCls !== lastStateCls) {
@@ -392,13 +421,17 @@ function mount(ctx) {
       void textEl.offsetWidth;
       textEl.classList.add('mavity-di-swap');
     }
-    // Update Detached Satellite Bubble (visible when 2+ active tasks & collapsed)
+    // Update Perfect-Circle Detached Satellite Bubble (visible when 2+ active tasks & collapsed)
     if (!expanded && activeQueue.length >= 2) {
       const nextIdx = (carouselIdx + 1) % activeQueue.length;
       const nextTask = activeQueue[nextIdx];
       const extraCount = activeQueue.length - 1;
-      satLabelEl.textContent = extraCount === 1
-        ? (nextTask.title.startsWith('[IDE]') ? 'IDE' : '+1')
+      satLabelEl.innerHTML = extraCount === 1
+        ? (nextTask.status === 'waiting'
+            ? ctx.icon('alert-circle', { size: 13 })
+            : /^\[IDE\]/i.test(nextTask.title)
+              ? ctx.icon('terminal', { size: 13 })
+              : '+1')
         : '+' + extraCount;
       satellite.title = t('satTooltip', nextTask.title);
       satellite.classList.add('mavity-sat-visible');
@@ -424,13 +457,20 @@ function mount(ctx) {
               : item.status === 'blocked'
                 ? t('statusBlocked')
                 : t('statusDone');
+          const progressHtml = (item.status === 'running' || item.status === 'waiting')
+            ? '<div class="mavity-di-progress ' + item.status + '"></div>'
+            : '';
           return (
             '<div class="mavity-di-task" data-jump-id="' + escapeHtml(item.id) + '" title="' + escapeHtml(t('jumpTooltip')) + '">' +
-              '<span class="mavity-di-task-dot ' + item.status + '"></span>' +
-              '<div class="mavity-di-task-info">' +
-                '<div class="mavity-di-task-title">' + escapeHtml(item.title) + '</div>' +
-                '<div class="mavity-di-task-meta">' + escapeHtml(statusLabel + (item.subtext ? ' · ' + item.subtext : '')) + '</div>' +
+              '<div class="mavity-di-task-main">' +
+                '<span class="mavity-di-task-icon ' + item.status + '">' + renderSemanticGlyph(item.status, item.title, item.subtext) + '</span>' +
+                '<div class="mavity-di-task-info">' +
+                  '<div class="mavity-di-task-title">' + escapeHtml(item.title) + '</div>' +
+                  '<div class="mavity-di-task-meta">' + escapeHtml(statusLabel + (item.subtext ? ' · ' + item.subtext : '')) + '</div>' +
+                '</div>' +
+                '<span class="mavity-di-task-chevron">' + ctx.icon('chevron-right', { size: 12 }) + '</span>' +
               '</div>' +
+              progressHtml +
             '</div>'
           );
         }).join('')
@@ -525,7 +565,14 @@ function mount(ctx) {
     expanded = false;
     render();
   }
+  function onKeyDown(ev) {
+    if (ev.key === 'Escape' && expanded) {
+      expanded = false;
+      render();
+    }
+  }
   document.addEventListener('click', onDocClick);
+  document.addEventListener('keydown', onKeyDown);
 
   window.addEventListener('resize', updateAnchorPosition, { passive: true });
   document.body.appendChild(dock);
@@ -553,6 +600,7 @@ function mount(ctx) {
       demoTimers.forEach(clearTimeout);
       window.removeEventListener('resize', updateAnchorPosition);
       document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
       dock.remove();
       delete window.__MAVITY_ISLAND__;
     }
