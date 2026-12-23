@@ -221,11 +221,13 @@ function Get-TaskGlyphKind {
                 HorizontalAlignment="Center"
                 VerticalAlignment="Top"
                 Margin="0,16,0,0"
+                Opacity="0"
+                IsHitTestVisible="False"
                 RenderTransformOrigin="0.5,0">
       <StackPanel.RenderTransform>
         <TransformGroup>
           <ScaleTransform x:Name="DockScale" ScaleX="1" ScaleY="1"/>
-          <TranslateTransform x:Name="DockSlide" Y="0"/>
+          <TranslateTransform x:Name="DockSlide" Y="-24"/>
         </TransformGroup>
       </StackPanel.RenderTransform>
 
@@ -347,6 +349,7 @@ $app.ShutdownMode = [System.Windows.ShutdownMode]::OnExplicitShutdown
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
 
+$dockPanelRoot  = $window.FindName('DockPanelRoot')
 $dockScale      = $window.FindName('DockScale')
 $dockSlide      = $window.FindName('DockSlide')
 $mainPill       = $window.FindName('MainPill')
@@ -397,6 +400,8 @@ Start-WaveBar $wave3 360
 $script:lastState = $null
 $script:failCount = 0
 $script:isShown = $false
+$script:pendingShow = $null
+$script:pendingCount = 0
 $script:isExpanded = $false
 $script:isHovering = $false
 $script:satShown = $false
@@ -521,46 +526,49 @@ function Set-ExpandedState {
 
 function Set-IslandVisible {
   param([bool]$Show)
-  if ($script:hwnd -eq [IntPtr]::Zero) {
-    $helper = New-Object System.Windows.Interop.WindowInteropHelper($window)
-    $script:hwnd = $helper.Handle
+  # 2-tick hysteresis debounce absorbs transient Windows minimize / Alt+Tab focus bounces
+  if ($Show -eq $script:isShown) {
+    $script:pendingShow = $null
+    $script:pendingCount = 0
+    return
   }
+  if ($script:pendingShow -ne $Show) {
+    $script:pendingShow = $Show
+    $script:pendingCount = 1
+    return
+  }
+  $script:pendingCount++
+  if ($script:pendingCount -lt 2) { return }
+  $script:pendingShow = $null
+  $script:pendingCount = 0
+
   if ($Show) {
     Anchor-PrimaryMonitor
-    if (-not $script:isShown) {
-      $script:isShown = $true
-      # Reset opacity & slide BEFORE ShowWindow so DWM never paints a 1-frame Opacity=1 flash!
-      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
-      $window.Opacity = 0.0
-      $dockSlide.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $null)
-      $dockSlide.Y = -22.0
-      [void][MavityWin32]::ShowWindow($script:hwnd, 4) # SW_SHOWNOACTIVATE
-      [void][MavityWin32]::SetWindowPos(
-        $script:hwnd,
-        [MavityWin32]::HWND_TOPMOST,
-        0, 0, 0, 0,
-        ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE -bor [MavityWin32]::SWP_SHOWWINDOW)
-      )
-      Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 540 'Back' 0.34
-      $opAnim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(240))))
-      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $opAnim)
-    }
+    $script:isShown = $true
+    $dockPanelRoot.IsHitTestVisible = $true
+    # Keep HWND always mapped (never SW_HIDE/SW_SHOW cycle) so DWM never flashes a stale cached bitmap!
+    [void][MavityWin32]::SetWindowPos(
+      $script:hwnd,
+      [MavityWin32]::HWND_TOPMOST,
+      0, 0, 0, 0,
+      ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE)
+    )
+    Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 540 'Back' 0.34
+    Animate-Double $dockPanelRoot ([System.Windows.UIElement]::OpacityProperty) 1.0 260 'Cubic'
   } else {
-    if ($script:isShown) {
-      $script:isShown = $false
-      $script:isExpanded = $false
-      $script:curRadius = 17.0
-      $script:targetRadius = 17.0
-      $mainPill.CornerRadius = New-Object System.Windows.CornerRadius(17)
-      $expandClip.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
-      $expandClip.Height = 0
-      $expandBody.Opacity = 0
-      $topBar.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
-      $topBar.Height = 34
-      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
-      $window.Opacity = 0.0
-      [void][MavityWin32]::ShowWindow($script:hwnd, 0) # SW_HIDE
-    }
+    $script:isShown = $false
+    $script:isExpanded = $false
+    $dockPanelRoot.IsHitTestVisible = $false
+    $script:curRadius = 17.0
+    $script:targetRadius = 17.0
+    $mainPill.CornerRadius = New-Object System.Windows.CornerRadius(17)
+    $expandClip.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
+    $expandClip.Height = 0
+    $expandBody.Opacity = 0
+    $topBar.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
+    $topBar.Height = 34
+    Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) -24.0 240 'Cubic'
+    Animate-Double $dockPanelRoot ([System.Windows.UIElement]::OpacityProperty) 0.0 180 'Cubic'
   }
 }
 
@@ -1016,14 +1024,21 @@ function Update-IslandUI {
   Set-IslandVisible $true
 }
 
+# Map transparent layered HWND ONCE at startup (DockPanelRoot starts Opacity=0 & click-through)
 Anchor-PrimaryMonitor
 $window.Show()
 $helperInit = New-Object System.Windows.Interop.WindowInteropHelper($window)
 $script:hwnd = $helperInit.Handle
-[void][MavityWin32]::ShowWindow($script:hwnd, 0)
+[void][MavityWin32]::ShowWindow($script:hwnd, 4) # SW_SHOWNOACTIVATE
+[void][MavityWin32]::SetWindowPos(
+  $script:hwnd,
+  [MavityWin32]::HWND_TOPMOST,
+  0, 0, 0, 0,
+  ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE -bor [MavityWin32]::SWP_SHOWWINDOW)
+)
 
 $uiTimer = New-Object System.Windows.Threading.DispatcherTimer
-$uiTimer.Interval = [TimeSpan]::FromMilliseconds(300)
+$uiTimer.Interval = [TimeSpan]::FromMilliseconds(220)
 $uiTimer.Add_Tick({ Update-IslandUI })
 
 $pollTimer = New-Object System.Windows.Threading.DispatcherTimer
