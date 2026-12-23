@@ -280,8 +280,8 @@ function Get-TaskGlyphKind {
             </DockPanel>
           </Grid>
 
-          <!-- Smooth Spring Expandable Body (MaxHeight + Opacity + Slide + Blur-In) -->
-          <Border x:Name="ExpandClip" MaxHeight="0" ClipToBounds="True">
+          <!-- Exact-Height Spring Expandable Body (Height 0 <-> exactH + Opacity + Slide + Blur-In) -->
+          <Border x:Name="ExpandClip" Height="0" ClipToBounds="True">
             <Border x:Name="ExpandBody"
                     BorderThickness="0,1,0,0"
                     BorderBrush="#1A1D2822"
@@ -490,11 +490,15 @@ function Set-ExpandedState {
   $script:isExpanded = $Expand
   Trigger-TactilePop
   if ($Expand) {
+    # Ensure cards are populated BEFORE measuring exact height so 100% of the 680ms spring curve is visible!
+    Update-ExpandedCards
+    $expandBody.Measure((New-Object System.Windows.Size(370, 1000)))
+    $exactH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
     $script:targetRadius = 26.0
     $radiusTimer.Start()
     Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 42 460 'Cubic'
     Animate-PillWidth 372
-    Animate-Double $expandClip ([System.Windows.FrameworkElement]::MaxHeightProperty) 260 680 'Back' 0.22
+    Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $exactH 680 'Back' 0.28
     Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 1.0 420 'Cubic'
     Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 600 'Back' 0.26
     Animate-Double $expandBlur ([System.Windows.Media.Effects.BlurEffect]::RadiusProperty) 0.0 420 'Cubic'
@@ -502,7 +506,7 @@ function Set-ExpandedState {
     $script:targetRadius = 17.0
     $radiusTimer.Start()
     Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 34 400 'Cubic'
-    Animate-Double $expandClip ([System.Windows.FrameworkElement]::MaxHeightProperty) 0 460 'Cubic'
+    Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) 0.0 460 'Cubic'
     Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 0.0 240 'Cubic'
     Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) -10.0 340 'Cubic'
     Animate-Double $expandBlur ([System.Windows.Media.Effects.BlurEffect]::RadiusProperty) 6.0 240 'Cubic'
@@ -538,8 +542,8 @@ function Set-IslandVisible {
       $script:curRadius = 17.0
       $script:targetRadius = 17.0
       $mainPill.CornerRadius = New-Object System.Windows.CornerRadius(17)
-      $expandClip.BeginAnimation([System.Windows.FrameworkElement]::MaxHeightProperty, $null)
-      $expandClip.MaxHeight = 0
+      $expandClip.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
+      $expandClip.Height = 0
       $expandBody.Opacity = 0
       $topBar.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
       $topBar.Height = 34
@@ -732,6 +736,95 @@ $satBubble.Add_MouseLeftButtonUp({
   Update-IslandUI
 })
 
+function Update-ExpandedCards {
+  $st = $script:lastState
+  if (-not $st) { return }
+  $tasks = @()
+  if ($st.tasks) { $tasks = @($st.tasks) }
+  $waiting = @($tasks | Where-Object { $_.status -eq 'waiting' })
+  $running = @($tasks | Where-Object { $_.status -eq 'running' })
+  $blocked = @($tasks | Where-Object { $_.status -eq 'blocked' })
+  $done    = @($tasks | Where-Object { $_.status -eq 'done' })
+  $ordered = @($waiting + $running + $blocked + $done)
+
+  $baseBg = ConvertTo-WpfColor ($st.theme.bg) '#ECF0E6'
+  $fgCol  = ConvertTo-WpfColor ($st.theme.fg) '#1D2822'
+  $priCol = ConvertTo-WpfColor ($st.theme.primary) '#3D7A5A'
+  $mutedCol = ConvertTo-WpfColor ($st.theme.muted) '#617469'
+  $fgBrush    = New-Object System.Windows.Media.SolidColorBrush $fgCol
+  $mutedBrush = New-Object System.Windows.Media.SolidColorBrush $mutedCol
+
+  $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  $isZh = ($st.locale -eq 'zh')
+  $zhRunLbl = ([string]([char]0x8FD0) + [char]0x884C + [char]0x4E2D)
+  $zhWaitLbl = ([string]([char]0x7B49) + [char]0x5F85 + [char]0x786E + [char]0x8BA4)
+  $zhBlockLbl = ([string]([char]0x5DF2) + [char]0x963B + [char]0x65AD)
+  $zhDoneLbl = ([string]([char]0x521A) + [char]0x5B8C + [char]0x6210)
+  $zhEmpty = ([string]([char]0x5F53) + [char]0x524D + [char]0x6CA1 + [char]0x6709 + [char]0x6B63 + [char]0x5728 + [char]0x8FD0 + [char]0x884C + [char]0x7684 + [char]0x540E + [char]0x53F0 + [char]0x4EFB + [char]0x52A1 + [char]0x3002)
+  $runWord = if ($isZh) { $zhRunLbl } else { 'Running' }
+  $dotSep  = ' ' + [char]0x00B7 + ' '
+
+  $sig = ($ordered | ForEach-Object { ([string]$_.id) + ':' + ([string]$_.status) }) -join '|'
+  if ($ordered.Count -eq 0) { $sig = '__empty__' }
+  if ($sig -ne $script:lastCardSig) {
+    $script:lastCardSig = $sig
+    $script:cardTitleMap = @{}
+    $script:cardMetaMap = @{}
+    $cardList.Children.Clear()
+    if ($ordered.Count -eq 0) {
+      $emptyBlk = New-Object System.Windows.Controls.TextBlock
+      $emptyBlk.Text = if ($isZh) { $zhEmpty } else { 'No background tasks running.' }
+      $emptyBlk.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI, Segoe UI')
+      $emptyBlk.FontSize = 11.5
+      $emptyBlk.Foreground = $mutedBrush
+      $emptyBlk.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
+      $emptyBlk.Margin = New-Object System.Windows.Thickness(0, 10, 0, 10)
+      [void]$cardList.Children.Add($emptyBlk)
+    } else {
+      $cardBgBrush = New-Object System.Windows.Media.SolidColorBrush (Blend-Color $baseBg ([System.Windows.Media.Colors]::White) 0.42 232)
+      $cardHoverBgBrush = New-Object System.Windows.Media.SolidColorBrush (Blend-Color $baseBg $priCol 0.12 245)
+      $cardBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(55, $priCol.R, $priCol.G, $priCol.B))
+      $cardHoverBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(120, $priCol.R, $priCol.G, $priCol.B))
+      foreach ($item in $ordered) {
+        $cAccent = $priCol
+        $meta = ''
+        if ($item.status -eq 'waiting') {
+          $cAccent = [System.Windows.Media.Color]::FromRgb(217, 147, 11)
+          $meta = if ($isZh) { $zhWaitLbl } else { 'Needs Approval' }
+        } elseif ($item.status -eq 'running') {
+          $meta = $runWord + $dotSep + (Format-Elapsed ($nowMs - [int64]$item.startedAt))
+        } elseif ($item.status -eq 'blocked') {
+          $cAccent = [System.Windows.Media.Color]::FromRgb(220, 76, 70)
+          $meta = if ($isZh) { $zhBlockLbl } else { 'Blocked' }
+        } else {
+          $cAccent = [System.Windows.Media.Color]::FromRgb(88, 152, 63)
+          $meta = if ($isZh) { $zhDoneLbl } else { 'Completed' }
+        }
+        if ($item.subtext) { $meta = $meta + $dotSep + [string]$item.subtext }
+        $c = New-TaskCard $item $isZh $cardBgBrush $cardHoverBgBrush $cardBorderBrush $cardHoverBorderBrush $fgBrush $mutedBrush $cAccent $meta
+        [void]$cardList.Children.Add($c)
+      }
+    }
+    if ($script:isExpanded) {
+      $expandBody.Measure((New-Object System.Windows.Size(370, 1000)))
+      $exactH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
+      Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $exactH 420 'Back' 0.20
+    }
+  } else {
+    foreach ($item in $ordered) {
+      $tid = [string]$item.id
+      if ($script:cardTitleMap.ContainsKey($tid)) {
+        $script:cardTitleMap[$tid].Text = [string]$item.title
+      }
+      if ($item.status -eq 'running' -and $script:cardMetaMap.ContainsKey($tid)) {
+        $meta = $runWord + $dotSep + (Format-Elapsed ($nowMs - [int64]$item.startedAt))
+        if ($item.subtext) { $meta = $meta + $dotSep + [string]$item.subtext }
+        $script:cardMetaMap[$tid].Text = $meta
+      }
+    }
+  }
+}
+
 $webClient = New-Object System.Net.WebClient
 $webClient.Encoding = [System.Text.Encoding]::UTF8
 
@@ -905,60 +998,7 @@ function Update-IslandUI {
 
   # Keep cards synced (in-place title & timer updates so progress bar never resets)
   if ($script:isExpanded) {
-    $sig = ($ordered | ForEach-Object { ([string]$_.id) + ':' + ([string]$_.status) }) -join '|'
-    if ($ordered.Count -eq 0) { $sig = '__empty__' }
-    if ($sig -ne $script:lastCardSig) {
-      $script:lastCardSig = $sig
-      $script:cardTitleMap = @{}
-      $script:cardMetaMap = @{}
-      $cardList.Children.Clear()
-      if ($ordered.Count -eq 0) {
-        $emptyBlk = New-Object System.Windows.Controls.TextBlock
-        $emptyBlk.Text = if ($isZh) { $zhEmpty } else { 'No background tasks running.' }
-        $emptyBlk.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI, Segoe UI')
-        $emptyBlk.FontSize = 11.5
-        $emptyBlk.Foreground = $mutedBrush
-        $emptyBlk.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
-        $emptyBlk.Margin = New-Object System.Windows.Thickness(0, 10, 0, 10)
-        [void]$cardList.Children.Add($emptyBlk)
-      } else {
-        $cardBgBrush = New-Object System.Windows.Media.SolidColorBrush (Blend-Color $baseBg ([System.Windows.Media.Colors]::White) 0.42 232)
-        $cardHoverBgBrush = New-Object System.Windows.Media.SolidColorBrush (Blend-Color $baseBg $priCol 0.12 245)
-        $cardBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(55, $priCol.R, $priCol.G, $priCol.B))
-        $cardHoverBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(120, $priCol.R, $priCol.G, $priCol.B))
-        foreach ($item in $ordered) {
-          $cAccent = $priCol
-          $meta = ''
-          if ($item.status -eq 'waiting') {
-            $cAccent = [System.Windows.Media.Color]::FromRgb(217, 147, 11)
-            $meta = if ($isZh) { $zhWaitLbl } else { 'Needs Approval' }
-          } elseif ($item.status -eq 'running') {
-            $meta = (if ($isZh) { $zhRunLbl } else { 'Running' }) + ' ' + [char]0x00B7 + ' ' + (Format-Elapsed ($nowMs - [int64]$item.startedAt))
-          } elseif ($item.status -eq 'blocked') {
-            $cAccent = [System.Windows.Media.Color]::FromRgb(220, 76, 70)
-            $meta = if ($isZh) { $zhBlockLbl } else { 'Blocked' }
-          } else {
-            $cAccent = [System.Windows.Media.Color]::FromRgb(88, 152, 63)
-            $meta = if ($isZh) { $zhDoneLbl } else { 'Completed' }
-          }
-          if ($item.subtext) { $meta = $meta + ' ' + [char]0x00B7 + ' ' + [string]$item.subtext }
-          $c = New-TaskCard $item $isZh $cardBgBrush $cardHoverBgBrush $cardBorderBrush $cardHoverBorderBrush $fgBrush $mutedBrush $cAccent $meta
-          [void]$cardList.Children.Add($c)
-        }
-      }
-    } else {
-      foreach ($item in $ordered) {
-        $tid = [string]$item.id
-        if ($script:cardTitleMap.ContainsKey($tid)) {
-          $script:cardTitleMap[$tid].Text = [string]$item.title
-        }
-        if ($item.status -eq 'running' -and $script:cardMetaMap.ContainsKey($tid)) {
-          $meta = (if ($isZh) { $zhRunLbl } else { 'Running' }) + ' ' + [char]0x00B7 + ' ' + (Format-Elapsed ($nowMs - [int64]$item.startedAt))
-          if ($item.subtext) { $meta = $meta + ' ' + [char]0x00B7 + ' ' + [string]$item.subtext }
-          $script:cardMetaMap[$tid].Text = $meta
-        }
-      }
-    }
+    Update-ExpandedCards
   }
 
   Set-IslandVisible $true
