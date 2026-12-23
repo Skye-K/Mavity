@@ -24,10 +24,35 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
+const STARTS_STORAGE_KEY = 'mavity:dynamic-island:starts';
+const RESUME_GRACE_MS = 30000;   // Keep original startedAt if task resumes/remounts within 30s
+const MISS_GRACE_MS = 3600;      // Wait 3.6s before marking done to absorb subagent step gaps
+
+function loadSavedStarts() {
+  try {
+    const raw = sessionStorage.getItem(STARTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveStarts(mapObj) {
+  try {
+    sessionStorage.setItem(STARTS_STORAGE_KEY, JSON.stringify(mapObj));
+  } catch (_) {}
+}
+
 function formatElapsed(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(totalSec / 60);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
+  if (h > 0) {
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
   return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
 
@@ -208,6 +233,7 @@ function mount(ctx) {
   let carouselIdx = 0;
   const autoRotate = cfg.autoRotate !== false;
   const tracked = new Map();
+  const savedStarts = loadSavedStarts();
   let externalTasks = [];
   let demoTimers = [];
   let bumpTimer = null;
@@ -344,14 +370,26 @@ function mount(ctx) {
 
     fetchExternalTasks();
 
+    let startsDirty = false;
+
     for (const [id, info] of live.entries()) {
       const prev = tracked.get(id);
+      let startedAt = now;
+      if (prev && (prev.status === 'running' || prev.status === 'waiting')) {
+        startedAt = prev.startedAt;
+      } else if (savedStarts[id] && now - savedStarts[id].lastSeenAt <= RESUME_GRACE_MS) {
+        startedAt = savedStarts[id].startedAt;
+      }
+      savedStarts[id] = { startedAt, lastSeenAt: now };
+      startsDirty = true;
+
       tracked.set(id, {
         id,
         title: info.title,
         status: info.status,
         subtext: info.subtext,
-        startedAt: prev && (prev.status === 'running' || prev.status === 'waiting') ? prev.startedAt : now,
+        startedAt,
+        lastSeenAt: now,
         finishedAt: null,
         isDemo: false
       });
@@ -365,13 +403,23 @@ function mount(ctx) {
           item.status = 'blocked';
           item.subtext = blockInfo.subtext || '';
           item.finishedAt = now;
-        } else {
+          delete savedStarts[id];
+          startsDirty = true;
+        } else if (now - (item.lastSeenAt || now) >= MISS_GRACE_MS) {
           item.status = 'done';
           item.finishedAt = now;
         }
       } else if ((item.status === 'done' || item.status === 'blocked') && item.finishedAt && now - item.finishedAt > cfg.completedKeepMs) {
         tracked.delete(id);
+        if (savedStarts[id] && now - savedStarts[id].lastSeenAt > RESUME_GRACE_MS) {
+          delete savedStarts[id];
+          startsDirty = true;
+        }
       }
+    }
+
+    if (startsDirty) {
+      saveStarts(savedStarts);
     }
 
     render();
