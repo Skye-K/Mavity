@@ -153,7 +153,7 @@ function Get-TaskGlyphKind {
                 Orientation="Horizontal"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Top"
-                Margin="0,8,0,0"
+                Margin="0,16,0,0"
                 RenderTransformOrigin="0.5,0">
       <StackPanel.RenderTransform>
         <TransformGroup>
@@ -166,11 +166,10 @@ function Get-TaskGlyphKind {
               Width="292"
               CornerRadius="17"
               BorderThickness="1"
-              Background="#F4ECF0E6"
-              BorderBrush="#883D7A5A"
-              ClipToBounds="True">
+              Background="#FAECF0E6"
+              BorderBrush="#883D7A5A">
         <Border.Effect>
-          <DropShadowEffect BlurRadius="24" ShadowDepth="5" Direction="270" Opacity="0.18" Color="#000000"/>
+          <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.11" RenderingBias="Quality" Color="#000000"/>
         </Border.Effect>
         <StackPanel>
           <!-- Top Compact Pill Bar (Concentric 6px inset on 34px height = 22px circle) -->
@@ -259,7 +258,7 @@ function Get-TaskGlyphKind {
           </TransformGroup>
         </Border.RenderTransform>
         <Border.Effect>
-          <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.16" Color="#000000"/>
+          <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="0.10" RenderingBias="Quality" Color="#000000"/>
         </Border.Effect>
         <TextBlock x:Name="SatText"
                    Text="+1"
@@ -348,7 +347,7 @@ function Anchor-PrimaryMonitor {
   try {
     $wa = [System.Windows.SystemParameters]::WorkArea
     $window.Left = [Math]::Round($wa.Left + ($wa.Width - $window.Width) / 2)
-    $window.Top = [Math]::Round($wa.Top)
+    $window.Top = [Math]::Round($wa.Top - 8)
   } catch {}
 }
 
@@ -715,7 +714,7 @@ function Update-IslandUI {
   $fgCol  = ConvertTo-WpfColor ($st.theme.fg) '#1D2822'
   $priCol = ConvertTo-WpfColor ($st.theme.primary) '#3D7A5A'
   $mutedCol = ConvertTo-WpfColor ($st.theme.muted) '#617469'
-  $pillBgCol = Blend-Color $baseBg $priCol 0.06 244
+  $pillBgCol = Blend-Color $baseBg $priCol 0.06 252
 
   $accentCol = $priCol
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
