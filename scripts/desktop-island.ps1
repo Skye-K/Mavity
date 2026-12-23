@@ -1,4 +1,4 @@
-﻿# Mavity — Desktop Dynamic Island (Windows Native Frameless WPF)
+﻿﻿# Mavity — Desktop Dynamic Island (Windows Native Frameless WPF)
 # Copyright (c) 2026 凯风 / kaifeng (Skye-K). All Rights Reserved.
 # Licensed under Mavity Personal Non-Commercial License. See LICENSE file.
 
@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'SilentlyContinue'
 
-# Ensure single instance
+# Single instance guard
 $createdNew = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\MavityDesktopIslandMutex', [ref]$createdNew)
 if (-not $createdNew) {
@@ -37,10 +37,19 @@ public static class MavityWin32 {
   public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
   [DllImport("user32.dll")]
+  public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+  [DllImport("user32.dll")]
   public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
 
   [DllImport("user32.dll")]
   public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+  public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+  public const uint SWP_NOSIZE = 0x0001;
+  public const uint SWP_NOMOVE = 0x0002;
+  public const uint SWP_NOACTIVATE = 0x0010;
+  public const uint SWP_SHOWWINDOW = 0x0040;
 }
 "@
 
@@ -113,28 +122,29 @@ function Format-Elapsed {
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
+        ShowActivated="False"
         ResizeMode="NoResize"
         SizeToContent="WidthAndHeight"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
-        Opacity="0">
-  <StackPanel Orientation="Horizontal" Margin="14,8,14,18" VerticalAlignment="Top">
+        Opacity="1">
+  <StackPanel Orientation="Horizontal" Margin="14,6,14,18" VerticalAlignment="Top">
     <Border x:Name="MainPill"
             Height="34"
-            MinWidth="112"
-            MaxWidth="340"
+            MinWidth="116"
+            MaxWidth="344"
             CornerRadius="17"
             BorderThickness="1"
-            Background="#F2EEF4EC"
-            BorderBrush="#663E7A55"
+            Background="#F4ECF0E6"
+            BorderBrush="#883D7A5A"
             Padding="7,0,12,0"
             Cursor="Hand">
       <Border.Effect>
-        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.18" Color="#000000"/>
+        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.20" Color="#000000"/>
       </Border.Effect>
       <DockPanel LastChildFill="True" VerticalAlignment="Center">
-        <Border x:Name="DotWrap" DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="10" Background="#243E7A55" Margin="0,0,8,0" VerticalAlignment="Center">
-          <Ellipse x:Name="Dot" Width="8" Height="8" Fill="#3E7A55" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Border x:Name="DotWrap" DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" Background="#243D7A5A" Margin="0,0,8,0" VerticalAlignment="Center">
+          <Ellipse x:Name="Dot" Width="8" Height="8" Fill="#3D7A5A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <TextBlock x:Name="TimerText"
                    DockPanel.Dock="Right"
@@ -142,7 +152,7 @@ function Format-Elapsed {
                    FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
                    FontSize="11.5"
                    FontWeight="SemiBold"
-                   Foreground="#3E7A55"
+                   Foreground="#3D7A5A"
                    VerticalAlignment="Center"
                    Margin="10,0,0,0"/>
         <TextBlock x:Name="TitleText"
@@ -150,7 +160,7 @@ function Format-Elapsed {
                    FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
                    FontSize="12"
                    FontWeight="Medium"
-                   Foreground="#1A261E"
+                   Foreground="#1D2822"
                    TextTrimming="CharacterEllipsis"
                    MaxWidth="215"
                    VerticalAlignment="Center"/>
@@ -161,26 +171,29 @@ function Format-Elapsed {
             Width="34"
             CornerRadius="17"
             BorderThickness="1"
-            Background="#F2EEF4EC"
-            BorderBrush="#663E7A55"
+            Background="#F4ECF0E6"
+            BorderBrush="#883D7A5A"
             Margin="7,0,0,0"
             Visibility="Collapsed"
             Cursor="Hand">
       <Border.Effect>
-        <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.16" Color="#000000"/>
+        <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.18" Color="#000000"/>
       </Border.Effect>
       <TextBlock x:Name="SatText"
                  Text="+1"
                  FontFamily="Segoe UI Variable Text, Segoe UI"
                  FontSize="11"
                  FontWeight="Bold"
-                 Foreground="#3E7A55"
+                 Foreground="#3D7A5A"
                  HorizontalAlignment="Center"
                  VerticalAlignment="Center"/>
     </Border>
   </StackPanel>
 </Window>
 "@
+
+$app = New-Object System.Windows.Application
+$app.ShutdownMode = [System.Windows.ShutdownMode]::OnExplicitShutdown
 
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
@@ -197,6 +210,7 @@ $script:lastState = $null
 $script:failCount = 0
 $script:isShown = $false
 $script:pulseStep = 0
+$script:hwnd = [IntPtr]::Zero
 
 function Center-WindowTop {
   try {
@@ -204,26 +218,38 @@ function Center-WindowTop {
     # SystemParameters.WorkArea always targets the Primary Monitor (DIP-scaled, respects multi-monitor & top taskbar)
     $wa = [System.Windows.SystemParameters]::WorkArea
     $w = $window.ActualWidth
-    if ($w -gt 0) {
-      $window.Left = [Math]::Round($wa.Left + ($wa.Width - $w) / 2)
-      $window.Top = [Math]::Round($wa.Top + 6)
-    }
+    if ($w -le 0) { $w = 180 }
+    $window.Left = [Math]::Round($wa.Left + ($wa.Width - $w) / 2)
+    $window.Top = [Math]::Round($wa.Top + 6)
   } catch {}
 }
 
 function Set-IslandVisible {
   param([bool]$Show)
-  if ($Show -and -not $script:isShown) {
-    $script:isShown = $true
-    $window.Visibility = [System.Windows.Visibility]::Visible
+  if ($script:hwnd -eq [IntPtr]::Zero) {
+    $helper = New-Object System.Windows.Interop.WindowInteropHelper($window)
+    $script:hwnd = $helper.Handle
+  }
+  if ($Show) {
     Center-WindowTop
-    $anim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(260))))
-    $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $anim)
-  } elseif (-not $Show -and $script:isShown) {
-    $script:isShown = $false
-    $anim = New-Object System.Windows.Media.Animation.DoubleAnimation($window.Opacity, 0.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(180))))
-    $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $anim)
-    $window.Visibility = [System.Windows.Visibility]::Collapsed
+    if (-not $script:isShown) {
+      $script:isShown = $true
+      # SW_SHOWNOACTIVATE (4) overrides inherited SW_HIDE from hidden powershell host without stealing focus
+      [void][MavityWin32]::ShowWindow($script:hwnd, 4)
+      [void][MavityWin32]::SetWindowPos(
+        $script:hwnd,
+        [MavityWin32]::HWND_TOPMOST,
+        0, 0, 0, 0,
+        ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE -bor [MavityWin32]::SWP_SHOWWINDOW)
+      )
+      $anim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(220))))
+      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $anim)
+    }
+  } else {
+    if ($script:isShown) {
+      $script:isShown = $false
+      [void][MavityWin32]::ShowWindow($script:hwnd, 0) # SW_HIDE
+    }
   }
 }
 
@@ -258,7 +284,6 @@ function Update-IslandUI {
   $active  = @($waiting + $running)
 
   # Foreground/background auto-relay:
-  # In 'background' mode: hide when Antigravity is focused; show when Antigravity is minimized/unfocused!
   $shouldShow = $false
   if ($mode -eq 'always') {
     $shouldShow = $true
@@ -272,11 +297,11 @@ function Update-IslandUI {
   }
 
   # Theme colors synced from Mavity
-  $bgCol = ConvertTo-WpfColor ($st.theme.bg) '#F4F6F0'
-  $bgCol = [System.Windows.Media.Color]::FromArgb(242, $bgCol.R, $bgCol.G, $bgCol.B)
-  $fgCol = ConvertTo-WpfColor ($st.theme.fg) '#18241C'
-  $priCol = ConvertTo-WpfColor ($st.theme.primary) '#3E7A55'
-  $mutedCol = ConvertTo-WpfColor ($st.theme.muted) '#6E7C72'
+  $bgCol = ConvertTo-WpfColor ($st.theme.bg) '#ECF0E6'
+  $bgCol = [System.Windows.Media.Color]::FromArgb(244, $bgCol.R, $bgCol.G, $bgCol.B)
+  $fgCol = ConvertTo-WpfColor ($st.theme.fg) '#1D2822'
+  $priCol = ConvertTo-WpfColor ($st.theme.primary) '#3D7A5A'
+  $mutedCol = ConvertTo-WpfColor ($st.theme.muted) '#617469'
 
   $accentCol = $priCol
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
@@ -313,7 +338,7 @@ function Update-IslandUI {
     $timerText.Visibility = [System.Windows.Visibility]::Collapsed
   }
 
-  $borderCol = [System.Windows.Media.Color]::FromArgb(140, $accentCol.R, $accentCol.G, $accentCol.B)
+  $borderCol = [System.Windows.Media.Color]::FromArgb(148, $accentCol.R, $accentCol.G, $accentCol.B)
   $dotBgCol  = [System.Windows.Media.Color]::FromArgb(38, $accentCol.R, $accentCol.G, $accentCol.B)
 
   $mainPill.Background = New-Object System.Windows.Media.SolidColorBrush $bgCol
@@ -323,15 +348,13 @@ function Update-IslandUI {
   $titleText.Foreground = New-Object System.Windows.Media.SolidColorBrush $fgCol
   $timerText.Foreground = New-Object System.Windows.Media.SolidColorBrush $accentCol
 
-  # Subtle dot breathing pulse when active
   if ($active.Count -gt 0) {
     $script:pulseStep = ($script:pulseStep + 1) % 2
-    $dot.Opacity = if ($script:pulseStep -eq 0) { 1.0 } else { 0.45 }
+    $dot.Opacity = if ($script:pulseStep -eq 0) { 1.0 } else { 0.42 }
   } else {
-    $dot.Opacity = 0.75
+    $dot.Opacity = 0.78
   }
 
-  # Perfect-circle satellite bubble when 2+ active tasks
   if ($active.Count -ge 2) {
     $satText.Text = '+' + ($active.Count - 1)
     $satBubble.Background = New-Object System.Windows.Media.SolidColorBrush $bgCol
@@ -343,12 +366,17 @@ function Update-IslandUI {
   }
 
   Set-IslandVisible $true
-  Center-WindowTop
 }
 
-# Fast foreground-check & UI timer (350ms for snappy switch-out relay)
+# Create HWND cleanly up front, then immediately hide via SW_HIDE so SW_SHOWNOACTIVATE works 100% reliably
+$window.Show()
+$helperInit = New-Object System.Windows.Interop.WindowInteropHelper($window)
+$script:hwnd = $helperInit.Handle
+[void][MavityWin32]::ShowWindow($script:hwnd, 0)
+
+# Fast foreground-check & UI timer (300ms for instant relay when minimizing/switching apps)
 $uiTimer = New-Object System.Windows.Threading.DispatcherTimer
-$uiTimer.Interval = [TimeSpan]::FromMilliseconds(350)
+$uiTimer.Interval = [TimeSpan]::FromMilliseconds(300)
 $uiTimer.Add_Tick({ Update-IslandUI })
 
 # Bridge state poll timer (900ms)
@@ -366,14 +394,9 @@ $pollTimer.Add_Tick({
       $pollTimer.Stop()
       $uiTimer.Stop()
       $window.Close()
+      $app.Shutdown()
     }
   }
-})
-
-$window.Add_Loaded({
-  $window.Visibility = [System.Windows.Visibility]::Collapsed
-  $pollTimer.Start()
-  $uiTimer.Start()
 })
 
 $window.Add_Closed({
@@ -381,4 +404,6 @@ $window.Add_Closed({
   try { $mutex.Dispose() } catch {}
 })
 
-[void]$window.ShowDialog()
+$pollTimer.Start()
+$uiTimer.Start()
+[void]$app.Run()
