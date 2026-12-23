@@ -55,6 +55,7 @@ async function run() {
   let bridge = null;
   let shuttingDown = false;
   let reconnectTimer = null;
+  let healthTimer = null;
   let watchers = [];
 
   if (!args.once) {
@@ -94,8 +95,32 @@ async function run() {
         process.exit(0);
       }
 
+      // Health check: if Antigravity reloads the page in-place (e.g. account switch) without closing WS, re-inject!
+      clearInterval(healthTimer);
+      healthTimer = setInterval(async () => {
+        if (shuttingDown || !client || !client.connected) return;
+        try {
+          const alive = await client.evaluate(
+            'Boolean(window.__MAVITY__ && document.getElementById("mavity-status-badge"))',
+            { timeoutMs: 4000 }
+          );
+          if (!alive) {
+            console.log('[Mavity] Page reloaded (runtime missing), re-injecting...');
+            await mountAll();
+          }
+        } catch (err) {
+          console.warn(`[Mavity] Health check failed (${err.message}), reconnecting...`);
+          clearInterval(healthTimer);
+          healthTimer = null;
+          try { client.close(); } catch (_) {}
+          scheduleReconnect();
+        }
+      }, 5000);
+
       client.on('close', ({ code }) => {
         if (shuttingDown) return;
+        clearInterval(healthTimer);
+        healthTimer = null;
         console.warn(`[Mavity] Connection closed (code=${code}). Reconnecting in ${reconnectIntervalMs}ms...`);
         scheduleReconnect();
       });
@@ -160,6 +185,7 @@ async function run() {
     if (shuttingDown) return;
     shuttingDown = true;
     clearTimeout(reconnectTimer);
+    clearInterval(healthTimer);
     watchers.forEach((w) => { try { w.close(); } catch (_) {} });
     if (bridge) bridge.close();
     if (client) client.close();
