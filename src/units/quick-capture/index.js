@@ -10,8 +10,94 @@ const { MESSAGES } = require('./i18n.js');
 
 const DEFAULT_CONFIG = {
   bridgeUrl: 'http://127.0.0.1:37821',
-  defaultMode: 'chat' // 'chat' (AI normalize first) | 'direct' (append directly to MD)
+  defaultMode: 'chat', // 'chat' (AI normalize first) | 'direct' (append directly to MD)
+  targetStorageKey: 'mavity:quick-capture:target',
+  targetConversationId: '',
+  targetConversationTitle: ''
 };
+
+function loadSavedTarget(storageKey, cfg) {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.id === 'string') return parsed;
+    }
+  } catch (_) {}
+  if (cfg.targetConversationId) {
+    return { id: cfg.targetConversationId, title: cfg.targetConversationTitle || cfg.targetConversationId.slice(0, 8) };
+  }
+  return { id: '__current__', title: '' };
+}
+
+function saveTarget(storageKey, target) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(target));
+  } catch (_) {}
+}
+
+function getActiveConvInfo() {
+  const m = (location.pathname || '').match(/\/c\/([a-f0-9-]+)/i);
+  const id = m ? m[1] : '';
+  const title = String(document.title || '').split(' - ')[0].trim();
+  return { id, title };
+}
+
+function listSidebarConversations() {
+  const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+  const seen = new Set();
+  const list = [];
+  rows.forEach((row) => {
+    const id = row.getAttribute('data-cascade-id');
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const title = (row.innerText || row.textContent || '').trim().split('\n')[0].trim() || id.slice(0, 8);
+    list.push({ id, title });
+  });
+  return list;
+}
+
+function navigateToConversation(targetId, targetTitle) {
+  const cur = getActiveConvInfo();
+  if (cur.id && cur.id === targetId) return Promise.resolve(true);
+
+  let row = document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="' + targetId + '"]');
+  if (!row && targetTitle) {
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+    for (const r of rows) {
+      const t = (r.innerText || '').trim().split('\n')[0].trim();
+      if (t.toLowerCase() === targetTitle.toLowerCase()) {
+        row = r;
+        break;
+      }
+    }
+  }
+
+  if (row) {
+    const clickable = row.querySelector('a, button') || row;
+    clickable.click();
+  } else if (targetId && targetId !== '__current__') {
+    window.location.href = window.location.origin + '/c/' + targetId;
+  }
+
+  return new Promise((resolve) => {
+    const deadline = Date.now() + 2800;
+    const check = () => {
+      const nowConv = getActiveConvInfo();
+      const box = document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"], [data-testid="agent-input-box"] textarea');
+      if (nowConv.id === targetId && box) {
+        setTimeout(() => resolve(true), 120);
+        return;
+      }
+      if (Date.now() > deadline) {
+        resolve(Boolean(box));
+        return;
+      }
+      setTimeout(check, 120);
+    };
+    setTimeout(check, 120);
+  });
+}
 
 function tomorrowDateStr() {
   const d = new Date(Date.now() + 24 * 3600 * 1000);
@@ -70,6 +156,7 @@ function mount(ctx) {
   let isOpen = false;
   let mode = cfg.defaultMode === 'direct' ? 'direct' : 'chat';
   let autoSend = true;
+  let targetConv = loadSavedTarget(cfg.targetStorageKey, cfg);
 
   const backdrop = document.createElement('div');
   backdrop.id = 'mavity-capture-backdrop';
@@ -82,6 +169,13 @@ function mount(ctx) {
       '<div class="mavity-qc-modes">' +
         '<button type="button" class="mavity-qc-mode-btn" data-mode="chat">' + t('modeChat') + '</button>' +
         '<button type="button" class="mavity-qc-mode-btn" data-mode="direct">' + t('modeDirect') + '</button>' +
+      '</div>' +
+      '<div class="mavity-qc-meta" id="mavity-qc-target-row" style="align-items:center">' +
+        '<label class="mavity-qc-field" style="flex:1;min-width:0">' +
+          '<span style="flex-shrink:0">' + t('targetLabel') + '</span>' +
+          '<select class="mavity-qc-ctrl" id="mavity-qc-target" style="flex:1;min-width:0;max-width:260px"></select>' +
+        '</label>' +
+        '<button type="button" class="mavity-qc-ctrl" id="mavity-qc-bind-cur" style="cursor:pointer;white-space:nowrap">' + t('bindCurrentBtn') + '</button>' +
       '</div>' +
       '<input type="text" class="mavity-qc-input" id="mavity-qc-title" placeholder="' + t('placeholder') + '" autocomplete="off" />' +
       '<div class="mavity-qc-meta" id="mavity-qc-meta">' +
@@ -105,6 +199,9 @@ function mount(ctx) {
     '</div>';
 
   const titleEl = backdrop.querySelector('#mavity-qc-title');
+  const targetRow = backdrop.querySelector('#mavity-qc-target-row');
+  const targetSelect = backdrop.querySelector('#mavity-qc-target');
+  const bindCurBtn = backdrop.querySelector('#mavity-qc-bind-cur');
   const metaRow = backdrop.querySelector('#mavity-qc-meta');
   const dueEl = backdrop.querySelector('#mavity-qc-due');
   const priEl = backdrop.querySelector('#mavity-qc-pri');
@@ -113,12 +210,30 @@ function mount(ctx) {
   const autoSendWrap = backdrop.querySelector('#mavity-qc-autosend-wrap');
   const autoSendCb = backdrop.querySelector('#mavity-qc-autosend');
 
+  function populateTargetOptions() {
+    const convs = listSidebarConversations();
+    const opts = [{ id: '__current__', title: t('targetCurrent') }];
+    if (targetConv.id && targetConv.id !== '__current__' && !convs.some((c) => c.id === targetConv.id)) {
+      opts.push({ id: targetConv.id, title: targetConv.title || targetConv.id.slice(0, 8) });
+    }
+    for (const c of convs) opts.push(c);
+    targetSelect.innerHTML = '';
+    for (const item of opts) {
+      const o = document.createElement('option');
+      o.value = item.id;
+      o.textContent = item.title;
+      if (item.id === targetConv.id) o.selected = true;
+      targetSelect.appendChild(o);
+    }
+  }
+
   function syncModeUi() {
     backdrop.querySelectorAll('.mavity-qc-mode-btn').forEach((btn) => {
       btn.classList.toggle('mavity-active', btn.getAttribute('data-mode') === mode);
     });
     saveBtn.textContent = mode === 'chat' ? t('saveChatBtn') : t('saveDirectBtn');
     autoSendWrap.style.display = mode === 'chat' ? 'inline-flex' : 'none';
+    targetRow.style.display = mode === 'chat' ? 'flex' : 'none';
     metaRow.style.display = mode === 'direct' ? 'flex' : 'none';
   }
 
@@ -128,6 +243,7 @@ function mount(ctx) {
     dueEl.value = tomorrowDateStr();
     statusEl.textContent = '';
     statusEl.classList.remove('mavity-ok');
+    populateTargetOptions();
     syncModeUi();
     backdrop.classList.add('mavity-open');
     setTimeout(() => titleEl.focus(), 10);
@@ -144,6 +260,13 @@ function mount(ctx) {
 
     if (mode === 'chat') {
       const prompt = t('buildPrompt', title);
+      if (targetConv.id && targetConv.id !== '__current__') {
+        const cur = getActiveConvInfo();
+        if (cur.id !== targetConv.id) {
+          statusEl.textContent = t('switchingStatus');
+          await navigateToConversation(targetConv.id, targetConv.title);
+        }
+      }
       close();
       const ok = insertIntoChatComposer(prompt, autoSend);
       if (!ok) {
@@ -184,6 +307,21 @@ function mount(ctx) {
       mode = mBtn.getAttribute('data-mode');
       syncModeUi();
     }
+  });
+
+  targetSelect.addEventListener('change', () => {
+    const id = targetSelect.value || '__current__';
+    const selectedOpt = targetSelect.options[targetSelect.selectedIndex];
+    targetConv = { id, title: selectedOpt ? selectedOpt.textContent : '' };
+    saveTarget(cfg.targetStorageKey, targetConv);
+  });
+
+  bindCurBtn.addEventListener('click', () => {
+    const cur = getActiveConvInfo();
+    if (!cur.id) return;
+    targetConv = { id: cur.id, title: cur.title || cur.id.slice(0, 8) };
+    saveTarget(cfg.targetStorageKey, targetConv);
+    populateTargetOptions();
   });
 
   autoSendCb.addEventListener('change', () => {
