@@ -173,11 +173,15 @@ function mount(ctx) {
         '<button type="button" class="mavity-qc-mode-btn" data-mode="direct">' + t('modeDirect') + '</button>' +
       '</div>' +
       '<div class="mavity-qc-meta" id="mavity-qc-target-row" style="align-items:center">' +
-        '<label class="mavity-qc-field" style="flex:1;min-width:0">' +
-          '<span style="flex-shrink:0">' + t('targetLabel') + '</span>' +
-          '<select class="mavity-qc-ctrl" id="mavity-qc-target" style="flex:1;min-width:0;max-width:260px"></select>' +
-        '</label>' +
-        '<button type="button" class="mavity-qc-ctrl" id="mavity-qc-bind-cur" style="cursor:pointer;white-space:nowrap">' + t('bindCurrentBtn') + '</button>' +
+        '<span class="mavity-qc-field" style="flex-shrink:0">' + t('targetLabel') + '</span>' +
+        '<div class="mavity-qc-dd" id="mavity-qc-dd">' +
+          '<button type="button" class="mavity-qc-dd-trigger" id="mavity-qc-dd-trigger">' +
+            '<span class="mavity-qc-dd-label" id="mavity-qc-dd-label"></span>' +
+            '<span class="mavity-qc-dd-arrow">' + ctx.icon('chevron-down', { size: 12 }) + '</span>' +
+          '</button>' +
+          '<div class="mavity-qc-dd-menu" id="mavity-qc-dd-menu"></div>' +
+        '</div>' +
+        '<button type="button" class="mavity-qc-bind-btn" id="mavity-qc-bind-cur">' + t('bindCurrentBtn') + '</button>' +
       '</div>' +
       '<input type="text" class="mavity-qc-input" id="mavity-qc-title" placeholder="' + t('placeholder') + '" autocomplete="off" />' +
       '<div class="mavity-qc-meta" id="mavity-qc-meta">' +
@@ -202,7 +206,10 @@ function mount(ctx) {
 
   const titleEl = backdrop.querySelector('#mavity-qc-title');
   const targetRow = backdrop.querySelector('#mavity-qc-target-row');
-  const targetSelect = backdrop.querySelector('#mavity-qc-target');
+  const ddWrap = backdrop.querySelector('#mavity-qc-dd');
+  const ddTrigger = backdrop.querySelector('#mavity-qc-dd-trigger');
+  const ddLabel = backdrop.querySelector('#mavity-qc-dd-label');
+  const ddMenu = backdrop.querySelector('#mavity-qc-dd-menu');
   const bindCurBtn = backdrop.querySelector('#mavity-qc-bind-cur');
   const metaRow = backdrop.querySelector('#mavity-qc-meta');
   const dueEl = backdrop.querySelector('#mavity-qc-due');
@@ -219,13 +226,24 @@ function mount(ctx) {
       opts.push({ id: targetConv.id, title: targetConv.title || targetConv.id.slice(0, 8) });
     }
     for (const c of convs) opts.push(c);
-    targetSelect.innerHTML = '';
+
+    const activeOpt = opts.find((o) => o.id === targetConv.id) || opts[0];
+    ddLabel.textContent = activeOpt.title;
+    ddLabel.title = activeOpt.title;
+
+    ddMenu.innerHTML = '';
     for (const item of opts) {
-      const o = document.createElement('option');
-      o.value = item.id;
-      o.textContent = item.title;
-      if (item.id === targetConv.id) o.selected = true;
-      targetSelect.appendChild(o);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mavity-qc-dd-item' + (item.id === targetConv.id ? ' mavity-selected' : '');
+      btn.setAttribute('data-dd-id', item.id);
+      btn.setAttribute('data-dd-title', item.title);
+      btn.innerHTML =
+        '<span class="mavity-qc-dd-item-text">' +
+          String(item.title || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
+        '</span>' +
+        (item.id === targetConv.id ? ctx.icon('check', { size: 12 }) : '');
+      ddMenu.appendChild(btn);
     }
   }
 
@@ -253,6 +271,7 @@ function mount(ctx) {
 
   function close() {
     isOpen = false;
+    ddWrap.classList.remove('mavity-dd-open');
     backdrop.classList.remove('mavity-open');
   }
 
@@ -319,18 +338,29 @@ function mount(ctx) {
       close();
       return;
     }
+    const ddItem = ev.target.closest('[data-dd-id]');
+    if (ddItem) {
+      targetConv = {
+        id: ddItem.getAttribute('data-dd-id') || '__current__',
+        title: ddItem.getAttribute('data-dd-title') || ''
+      };
+      saveTarget(cfg.targetStorageKey, targetConv);
+      populateTargetOptions();
+      ddWrap.classList.remove('mavity-dd-open');
+      return;
+    }
+    if (ev.target.closest('#mavity-qc-dd-trigger')) {
+      ddWrap.classList.toggle('mavity-dd-open');
+      return;
+    }
+    if (!ev.target.closest('#mavity-qc-dd')) {
+      ddWrap.classList.remove('mavity-dd-open');
+    }
     const mBtn = ev.target.closest('[data-mode]');
     if (mBtn) {
       mode = mBtn.getAttribute('data-mode');
       syncModeUi();
     }
-  });
-
-  targetSelect.addEventListener('change', () => {
-    const id = targetSelect.value || '__current__';
-    const selectedOpt = targetSelect.options[targetSelect.selectedIndex];
-    targetConv = { id, title: selectedOpt ? selectedOpt.textContent : '' };
-    saveTarget(cfg.targetStorageKey, targetConv);
   });
 
   bindCurBtn.addEventListener('click', () => {
@@ -339,6 +369,7 @@ function mount(ctx) {
     targetConv = { id: cur.id, title: cur.title || cur.id.slice(0, 8) };
     saveTarget(cfg.targetStorageKey, targetConv);
     populateTargetOptions();
+    ddWrap.classList.remove('mavity-dd-open');
   });
 
   autoSendCb.addEventListener('change', () => {
