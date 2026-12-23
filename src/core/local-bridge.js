@@ -463,7 +463,7 @@ function startLocalBridge(config = {}) {
     }
   }
 
-  reloadWatchedMarkdown(false);
+  reloadWatchedMarkdown(true);
   refreshMarkdownWatchers();
 
   // Desktop Dynamic Island state + auto-managed Windows WPF overlay process

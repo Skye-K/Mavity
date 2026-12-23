@@ -156,9 +156,14 @@ function mount(ctx) {
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
-      bridgeInfo = { online: true, feedUrl: data.feedUrl || (cfg.bridgeUrl + '/mavity.ics') };
+      bridgeInfo = {
+        online: true,
+        feedUrl: data.feedUrl || (cfg.bridgeUrl + '/mavity.ics'),
+        watchedFiles: Array.isArray(data.watchedFiles) ? data.watchedFiles : (bridgeInfo.watchedFiles || []),
+        markdownItems: Array.isArray(data.markdownItems) ? data.markdownItems : (bridgeInfo.markdownItems || [])
+      };
       if (!silent) {
-        statusText = t('syncedOk', items.length);
+        statusText = t('syncedOk', (bridgeInfo.markdownItems || []).filter((i) => !i.done).length + items.length);
         renderPanel();
       }
       return true;
@@ -374,6 +379,14 @@ function mount(ctx) {
 
   document.body.appendChild(panel);
 
+  // Auto-connect to the local bridge immediately on Mavity startup (no manual open required)
+  checkBridge();
+  const bridgeHeartbeat = setInterval(() => {
+    if (!bridgeInfo.online || panelOpen) {
+      checkBridge();
+    }
+  }, 10000);
+
   window.__MAVITY_CALENDAR__ = {
     open: () => setOpen(true),
     close: () => setOpen(false),
@@ -395,6 +408,7 @@ function mount(ctx) {
 
   instance = {
     cleanup() {
+      clearInterval(bridgeHeartbeat);
       document.removeEventListener('click', onDocumentClick);
       panel.remove();
       delete window.__MAVITY_CALENDAR__;
