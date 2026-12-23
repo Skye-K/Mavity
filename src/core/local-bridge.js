@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const os = require('os');
-const { spawn } = require('child_process');
+const { spawn, exec } = require('child_process');
 const { fetchCdpTargets } = require('./cdp-client');
 const { syncItemsToICloud, discoverICloudCalendars } = require('./icloud-caldav');
 const { buildIcs } = require('../units/calendar-sync/ics');
@@ -32,6 +32,7 @@ const DATA_DIR = path.join(ROOT_DIR, 'data');
 const REMINDERS_FILE = path.join(DATA_DIR, 'reminders.json');
 const WATCHED_MD_FILE = path.join(DATA_DIR, 'watched-markdown.json');
 const PATH_MAP_FILE = path.join(DATA_DIR, 'project-paths.json');
+const LAN_CLIENTS_FILE = path.join(DATA_DIR, 'lan-clients.json');
 
 const IGNORED_NAMES = new Set(['node_modules', '.git', '.DS_Store', 'Thumbs.db', '$RECYCLE.BIN']);
 
@@ -389,9 +390,49 @@ function startLocalBridge(config = {}) {
     config.calendarSync || {}
   );
   const port = syncCfg.port || 37821;
-  const lanIp = getLanIp();
-  const feedUrl = `http://${lanIp}:${port}/mavity.ics`;
-  const todoFeedUrl = `http://${lanIp}:${port}/mavity-reminders.ics`;
+  const getFeedUrls = () => {
+    const ip = getLanIp();
+    return {
+      lanIp: ip,
+      feedUrl: `http://${ip}:${port}/mavity.ics`,
+      todoFeedUrl: `http://${ip}:${port}/mavity-reminders.ics`
+    };
+  };
+
+  let icloudDirty = false;
+  let lastIcloudSyncAt = 0;
+  let lastClientSyncAt = 0;
+  let lastClientIp = '';
+  const knownClientIps = new Set(readJsonSafe(LAN_CLIENTS_FILE, []));
+  const clientPresentState = new Map(); // ip -> boolean (last seen in ARP table)
+
+  function recordClientSync(req) {
+    const rawIp = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+    lastClientSyncAt = Date.now();
+    if (rawIp && rawIp !== '127.0.0.1' && rawIp !== '::1') {
+      lastClientIp = rawIp;
+      clientPresentState.set(rawIp, true);
+      if (!knownClientIps.has(rawIp)) {
+        knownClientIps.add(rawIp);
+        writeJsonSafe(LAN_CLIENTS_FILE, Array.from(knownClientIps));
+      }
+    }
+  }
+
+  async function flushICloudSync(reason) {
+    if (!syncCfg.icloud || !syncCfg.icloud.enabled) return;
+    icloudDirty = true;
+    try {
+      const res = await syncAllToICloud(syncCfg, getAllActiveAndDoneReminders());
+      if (res && res.ok !== false) {
+        icloudDirty = false;
+        lastIcloudSyncAt = Date.now();
+        console.log(`[Mavity:bridge] iCloud sync completed (${reason}).`);
+      }
+    } catch (err) {
+      console.warn(`[Mavity:bridge] iCloud sync deferred (${reason}): ${err.message}`);
+    }
+  }
 
   let manualReminders = readJsonSafe(REMINDERS_FILE, []);
   if (!Array.isArray(manualReminders)) manualReminders = [];
@@ -431,7 +472,7 @@ function startLocalBridge(config = {}) {
       console.log(`[Mavity:bridge] Parsed ${activeCount} active (${markdownReminders.length} total) reminder(s) from ${watchedFiles.length} Markdown file(s).`);
     }
     if (pushToICloud && syncCfg.icloud && syncCfg.icloud.enabled) {
-      syncAllToICloud(syncCfg, getAllActiveAndDoneReminders()).catch(() => {});
+      flushICloudSync('markdown-update');
     }
   }
 
@@ -613,6 +654,7 @@ function startLocalBridge(config = {}) {
       // --- Calendar Sync Endpoints ---
       if (req.method === 'GET' && pathname === '/api/status') {
         const allItems = getAllActiveAndDoneReminders();
+        const urls = getFeedUrls();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({
           ok: true,
@@ -620,21 +662,38 @@ function startLocalBridge(config = {}) {
           totalCount: allItems.length,
           markdownItems: markdownReminders,
           watchedFiles,
-          feedUrl,
-          todoFeedUrl,
-          icloudEnabled: Boolean(syncCfg.icloud && syncCfg.icloud.enabled)
+          feedUrl: urls.feedUrl,
+          todoFeedUrl: urls.todoFeedUrl,
+          icloudEnabled: Boolean(syncCfg.icloud && syncCfg.icloud.enabled),
+          icloudDirty,
+          lastIcloudSyncAt,
+          lastClientSyncAt,
+          lastClientIp,
+          knownClientCount: knownClientIps.size
         }));
       }
 
       if (req.method === 'GET' && pathname === '/mavity.ics') {
+        recordClientSync(req);
+        reloadWatchedMarkdown(false);
         const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
-        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.writeHead(200, {
+          'Content-Type': 'text/calendar; charset=utf-8',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache'
+        });
         return res.end(buildIcs(allItems, 'vevent', syncCfg.calendarName));
       }
 
       if (req.method === 'GET' && pathname === '/mavity-reminders.ics') {
+        recordClientSync(req);
+        reloadWatchedMarkdown(false);
         const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
-        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.writeHead(200, {
+          'Content-Type': 'text/calendar; charset=utf-8',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache'
+        });
         return res.end(buildIcs(allItems, 'vtodo', syncCfg.calendarName));
       }
 
@@ -647,16 +706,17 @@ function startLocalBridge(config = {}) {
         manualReminders = body.items;
         writeJsonSafe(REMINDERS_FILE, manualReminders);
         if (syncCfg.icloud && syncCfg.icloud.enabled) {
-          syncAllToICloud(syncCfg, getAllActiveAndDoneReminders()).catch(() => {});
+          flushICloudSync('manual-update');
         }
+        const urls = getFeedUrls();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({
           ok: true,
           count: getAllActiveAndDoneReminders().filter((i) => !i.done).length,
           markdownItems: markdownReminders,
           watchedFiles,
-          feedUrl,
-          todoFeedUrl
+          feedUrl: urls.feedUrl,
+          todoFeedUrl: urls.todoFeedUrl
         }));
       }
 
@@ -839,16 +899,64 @@ function startLocalBridge(config = {}) {
   });
 
   server.listen(port, '0.0.0.0', () => {
+    const urls = getFeedUrls();
     console.log(`[Mavity:bridge] Local bridge listening on http://127.0.0.1:${port}`);
-    console.log(`[Mavity:bridge] Calendar feed: ${feedUrl}`);
+    console.log(`[Mavity:bridge] Calendar feed: ${urls.feedUrl}`);
   });
 
   let icloudTimer = null;
   if (syncCfg.icloud && syncCfg.icloud.enabled && syncCfg.syncIntervalMinutes > 0) {
     icloudTimer = setInterval(() => {
-      syncAllToICloud(syncCfg, getAllActiveAndDoneReminders()).catch(() => {});
+      flushICloudSync('periodic');
     }, syncCfg.syncIntervalMinutes * 60 * 1000);
   }
+
+  // Network / Sleep-Wake / iPhone LAN-Return Watchdog (every 30s):
+  // - Detects PC wake from sleep or Wi-Fi reconnection
+  // - Detects previously synced iPhone/device reappearing on the home LAN (via ARP table)
+  // - Automatically reloads 待办事项.md and flushes any pending iCloud sync
+  let lastWatchdogTick = Date.now();
+  let lastLanIp = getLanIp();
+  const networkWatchdog = setInterval(() => {
+    const now = Date.now();
+    const wokeFromSleep = now - lastWatchdogTick > 45000;
+    lastWatchdogTick = now;
+
+    const curLanIp = getLanIp();
+    const lanReconnected = curLanIp !== '127.0.0.1' && curLanIp !== lastLanIp;
+    lastLanIp = curLanIp;
+
+    if (wokeFromSleep || lanReconnected) {
+      console.log(`[Mavity:bridge] Network/wake event detected (${wokeFromSleep ? 'sleep-wake' : 'lan-reconnect:' + curLanIp}), refreshing reminders...`);
+      reloadWatchedMarkdown(true);
+      return;
+    }
+
+    // Retry any pending iCloud sync that failed while offline
+    if (icloudDirty && curLanIp !== '127.0.0.1') {
+      flushICloudSync('retry-online');
+    }
+
+    // Check if any previously synced iPhone/device just returned to the home Wi-Fi LAN
+    if (knownClientIps.size > 0 && curLanIp !== '127.0.0.1') {
+      exec('arp -a', { timeout: 3000, windowsHide: true }, (err, stdout) => {
+        if (err || !stdout) return;
+        let deviceReturned = false;
+        for (const ip of knownClientIps) {
+          const present = stdout.includes(ip);
+          const wasPresent = clientPresentState.get(ip);
+          clientPresentState.set(ip, present);
+          if (present && wasPresent === false) {
+            console.log(`[Mavity:bridge] Synced device (${ip}) returned to home LAN! Refreshing reminders...`);
+            deviceReturned = true;
+          }
+        }
+        if (deviceReturned) {
+          reloadWatchedMarkdown(true);
+        }
+      });
+    }
+  }, 30000);
 
   // Keep newly opened plugin:// iframes themed & embedded browser tabs zoomed
   const pluginThemeTimer = setInterval(() => {
@@ -866,6 +974,7 @@ function startLocalBridge(config = {}) {
     close() {
       clearTimeout(mdDebounce);
       clearInterval(pluginThemeTimer);
+      clearInterval(networkWatchdog);
       if (icloudTimer) clearInterval(icloudTimer);
       if (desktopIslandProc && !desktopIslandProc.killed) {
         try { desktopIslandProc.kill(); } catch (_) {}
