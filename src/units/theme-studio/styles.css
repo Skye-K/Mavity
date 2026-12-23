@@ -69,6 +69,72 @@ html[data-mavity-wallpaper-active="true"] body > #root {
   z-index: 1;
 }
 
+/* Crisp dark-theme text & surface contrast even when Antigravity host is in Light mode */
+html[data-mavity-theme-mode="dark"] body,
+html[data-mavity-theme-mode="dark"] #root,
+html[data-mavity-theme-mode="dark"] [data-testid="conversation-view"],
+html[data-mavity-theme-mode="dark"] [data-testid="conversation-list-sidebar"],
+html[data-mavity-theme-mode="dark"] [data-testid="planner-response-text"],
+html[data-mavity-theme-mode="dark"] [data-testid="user-message"],
+html[data-mavity-theme-mode="dark"] [data-testid="agent-input-box"],
+html[data-mavity-theme-mode="dark"] [data-markdown-root],
+html[data-mavity-theme-mode="dark"] [data-markdown-root] p,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] li,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] h1,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] h2,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] h3,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] h4,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] strong,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] td,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] th {
+  color: var(--foreground) !important;
+}
+
+html[data-mavity-theme-mode="dark"] #root [class*="text-gray-9"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-gray-8"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-gray-7"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-zinc-9"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-zinc-8"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-zinc-7"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-slate-9"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-slate-8"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-neutral-9"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-neutral-8"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-black"] {
+  color: var(--foreground) !important;
+}
+
+html[data-mavity-theme-mode="dark"] #root [class*="text-gray-6"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-gray-5"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-zinc-6"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-zinc-5"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-slate-6"],
+html[data-mavity-theme-mode="dark"] #root [class*="text-slate-5"] {
+  color: var(--secondary-foreground) !important;
+}
+
+html[data-mavity-theme-mode="dark"] #root [class*="bg-white"],
+html[data-mavity-theme-mode="dark"] #root [class*="bg-gray-50"],
+html[data-mavity-theme-mode="dark"] #root [class*="bg-gray-100"],
+html[data-mavity-theme-mode="dark"] #root [class*="bg-zinc-50"],
+html[data-mavity-theme-mode="dark"] #root [class*="bg-zinc-100"],
+html[data-mavity-theme-mode="dark"] #root [class*="bg-slate-50"] {
+  background-color: var(--card) !important;
+}
+
+html[data-mavity-theme-mode="dark"] [data-markdown-root] code,
+html[data-mavity-theme-mode="dark"] [data-markdown-root] pre {
+  background-color: var(--onyx-raised, rgba(255, 255, 255, 0.08)) !important;
+  color: var(--foreground) !important;
+}
+
+html[data-mavity-theme-mode="dark"] input,
+html[data-mavity-theme-mode="dark"] textarea,
+html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
+  color: var(--foreground) !important;
+  caret-color: var(--primary) !important;
+}
+
 /* Floating trigger pill matching Antigravity native chrome */
 #mavity-theme-fab {
   position: fixed;

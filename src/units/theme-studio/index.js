@@ -257,6 +257,7 @@ function mount(ctx) {
 
     if (theme.vars) {
       html.setAttribute('data-mavity-theme-active', theme.id);
+      html.setAttribute('data-mavity-theme-mode', theme.mode || 'light');
       declarations.push('color-scheme: ' + theme.mode + ' !important;');
 
       for (const [k, v] of Object.entries(theme.vars)) {
@@ -293,6 +294,7 @@ function mount(ctx) {
       }
     } else if (hasWallpaper) {
       html.setAttribute('data-mavity-theme-active', 'native-wallpaper');
+      html.removeAttribute('data-mavity-theme-mode');
       const isDark = detectNativeIsDark();
       const surfRgb = isDark ? '20, 21, 26' : '255, 255, 255';
       const sideRgb = isDark ? '16, 17, 22' : '250, 250, 250';
@@ -306,6 +308,7 @@ function mount(ctx) {
       declarations.push('--glass: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
     } else {
       html.removeAttribute('data-mavity-theme-active');
+      html.removeAttribute('data-mavity-theme-mode');
     }
 
     if (declarations.length > 0) {
@@ -751,6 +754,7 @@ function mount(ctx) {
       wpLayer.remove();
       setDynamicCss('');
       document.documentElement.removeAttribute('data-mavity-theme-active');
+      document.documentElement.removeAttribute('data-mavity-theme-mode');
       document.documentElement.removeAttribute('data-mavity-wallpaper-active');
       delete window.__MAVITY_THEME__;
     }
