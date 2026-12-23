@@ -1,4 +1,4 @@
-# Mavity - Desktop Dynamic Island (1:1 WWDC 2023 Visual Parity WPF Edition)
+# Mavity - Desktop Dynamic Island (60fps Fixed-Canvas Spring WPF Edition)
 # Copyright (c) 2026 kaifeng (Skye-K). All Rights Reserved.
 # Licensed under Mavity Personal Non-Commercial License. See LICENSE file.
 
@@ -122,6 +122,8 @@ function Format-Elapsed {
   return ('{0:00}:{1:00}' -f $m, $s)
 }
 
+# Fixed 460x380 transparent canvas: alpha=0 pixels are 100% click-through in Windows DWM,
+# while allowing true 60fps symmetric center-outward spring animations with ZERO HWND resize jitter!
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -132,107 +134,119 @@ function Format-Elapsed {
         ShowInTaskbar="False"
         ShowActivated="False"
         ResizeMode="NoResize"
-        SizeToContent="WidthAndHeight"
+        Width="460"
+        Height="380"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         Opacity="1">
-  <StackPanel Orientation="Horizontal" Margin="20,6,20,24" VerticalAlignment="Top">
-    <Border x:Name="MainPill"
-            Width="292"
-            CornerRadius="17"
-            BorderThickness="1"
-            Background="#F4ECF0E6"
-            BorderBrush="#883D7A5A"
-            ClipToBounds="True">
-      <Border.Effect>
-        <DropShadowEffect x:Name="MainShadow" BlurRadius="22" ShadowDepth="5" Direction="270" Opacity="0.18" Color="#000000"/>
-      </Border.Effect>
-      <StackPanel>
-        <!-- Top Compact Pill Bar (1:1 match with in-app .mavity-di-bar) -->
-        <Grid x:Name="TopBar" Height="34" Background="Transparent" Cursor="Hand">
-          <DockPanel LastChildFill="True" Margin="6,0,12,0" VerticalAlignment="Center">
-            <!-- Concentric 22x22 Leading Semantic Badge -->
-            <Border x:Name="LeadBadge" DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" Background="#243D7A5A" Margin="0,0,8,0" VerticalAlignment="Center">
-              <Grid>
-                <!-- 3-Bar Live Equalizer Waveform (Running) -->
-                <StackPanel x:Name="WavePanel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Visible">
-                  <Border x:Name="Wave1" Width="2" Height="5" CornerRadius="1" Background="#3D7A5A" Margin="0,0,2,0" VerticalAlignment="Center"/>
-                  <Border x:Name="Wave2" Width="2" Height="10" CornerRadius="1" Background="#3D7A5A" Margin="0,0,2,0" VerticalAlignment="Center"/>
-                  <Border x:Name="Wave3" Width="2" Height="6" CornerRadius="1" Background="#3D7A5A" VerticalAlignment="Center"/>
-                </StackPanel>
-                <!-- Idle Dot -->
-                <Ellipse x:Name="IdleDot" Width="7" Height="7" Fill="#617469" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <!-- Alert Icon (Waiting / Blocked) -->
-                <Path x:Name="AlertIcon" Data="M8,2.25 A5.75,5.75 0 1,1 7.99,2.25 M8,5.25 L8,8.5 M8,10.7 L8,11.1" Width="13" Height="13" Stretch="Uniform" Stroke="#D9930B" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <!-- Check Icon (Done) -->
-                <Path x:Name="CheckIcon" Data="M3.25,8.5 L6.5,11.75 L12.75,4.5" Width="13" Height="13" Stretch="Uniform" Stroke="#58983F" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
-              </Grid>
+  <Grid Background="Transparent">
+    <StackPanel x:Name="DockPanelRoot"
+                Orientation="Horizontal"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,8,0,0"
+                RenderTransformOrigin="0.5,0">
+      <StackPanel.RenderTransform>
+        <TransformGroup>
+          <ScaleTransform x:Name="DockScale" ScaleX="1" ScaleY="1"/>
+          <TranslateTransform x:Name="DockSlide" Y="0"/>
+        </TransformGroup>
+      </StackPanel.RenderTransform>
+
+      <Border x:Name="MainPill"
+              Width="292"
+              CornerRadius="17"
+              BorderThickness="1"
+              Background="#F4ECF0E6"
+              BorderBrush="#883D7A5A"
+              ClipToBounds="True">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270" Opacity="0.18" Color="#000000"/>
+        </Border.Effect>
+        <StackPanel>
+          <!-- Top Compact Pill Bar -->
+          <Grid x:Name="TopBar" Height="34" Background="Transparent" Cursor="Hand">
+            <DockPanel LastChildFill="True" Margin="6,0,12,0" VerticalAlignment="Center">
+              <Border x:Name="LeadBadge" DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" Background="#243D7A5A" Margin="0,0,8,0" VerticalAlignment="Center">
+                <Grid>
+                  <StackPanel x:Name="WavePanel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Visible">
+                    <Border x:Name="Wave1" Width="2" Height="5" CornerRadius="1" Background="#3D7A5A" Margin="0,0,2,0" VerticalAlignment="Center"/>
+                    <Border x:Name="Wave2" Width="2" Height="10" CornerRadius="1" Background="#3D7A5A" Margin="0,0,2,0" VerticalAlignment="Center"/>
+                    <Border x:Name="Wave3" Width="2" Height="6" CornerRadius="1" Background="#3D7A5A" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <Ellipse x:Name="IdleDot" Width="7" Height="7" Fill="#617469" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                  <Path x:Name="AlertIcon" Data="M8,2.25 A5.75,5.75 0 1,1 7.99,2.25 M8,5.25 L8,8.5 M8,10.7 L8,11.1" Width="13" Height="13" Stretch="Uniform" Stroke="#D9930B" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                  <Path x:Name="CheckIcon" Data="M3.25,8.5 L6.5,11.75 L12.75,4.5" Width="13" Height="13" Stretch="Uniform" Stroke="#58983F" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                </Grid>
+              </Border>
+
+              <TextBlock x:Name="TimerText"
+                         DockPanel.Dock="Right"
+                         Text="00:00"
+                         FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
+                         FontSize="11"
+                         FontWeight="SemiBold"
+                         Foreground="#3D7A5A"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0"/>
+
+              <Border x:Name="CountBadge" DockPanel.Dock="Left" CornerRadius="9" Background="#243D7A5A" Padding="6,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
+                <TextBlock x:Name="CountBadgeText" Text="1/2" FontSize="10" FontWeight="SemiBold" Foreground="#3D7A5A"/>
+              </Border>
+
+              <TextBlock x:Name="TitleText"
+                         Text="Mavity"
+                         FontFamily="Microsoft YaHei UI, Segoe UI Variable Text, Segoe UI"
+                         FontSize="11.5"
+                         FontWeight="Medium"
+                         Foreground="#1D2822"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center"/>
+            </DockPanel>
+          </Grid>
+
+          <!-- Smoothly Animated Spring Expandable Body (MaxHeight 0 <-> 280 + Opacity + Slide) -->
+          <Border x:Name="ExpandClip" MaxHeight="0" ClipToBounds="True">
+            <Border x:Name="ExpandBody"
+                    BorderThickness="0,1,0,0"
+                    BorderBrush="#1A1D2822"
+                    Padding="12,10,12,12"
+                    Opacity="0">
+              <Border.RenderTransform>
+                <TranslateTransform x:Name="ExpandSlide" Y="-10"/>
+              </Border.RenderTransform>
+              <StackPanel x:Name="CardList"/>
             </Border>
+          </Border>
+        </StackPanel>
+      </Border>
 
-            <!-- Trailing Tabular Timer -->
-            <TextBlock x:Name="TimerText"
-                       DockPanel.Dock="Right"
-                       Text="00:00"
-                       FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
-                       FontSize="11"
-                       FontWeight="SemiBold"
-                       Foreground="#3D7A5A"
-                       VerticalAlignment="Center"
-                       Margin="8,0,0,0"/>
-
-            <!-- Multi-task Index Badge (1/2) -->
-            <Border x:Name="CountBadge" DockPanel.Dock="Left" CornerRadius="9" Background="#243D7A5A" Padding="6,1" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed">
-              <TextBlock x:Name="CountBadgeText" Text="1/2" FontSize="10" FontWeight="SemiBold" Foreground="#3D7A5A"/>
-            </Border>
-
-            <!-- Task Title -->
-            <TextBlock x:Name="TitleText"
-                       Text="Mavity"
-                       FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
-                       FontSize="11.5"
-                       FontWeight="Medium"
-                       Foreground="#1D2822"
-                       TextTrimming="CharacterEllipsis"
-                       VerticalAlignment="Center"/>
-          </DockPanel>
-        </Grid>
-
-        <!-- Expandable Concentric Live Activity Card Area (r=26 outer - 12 padding = 14 card r) -->
-        <Border x:Name="ExpandBody"
-                BorderThickness="0,1,0,0"
-                BorderBrush="#1A1D2822"
-                Padding="12,10,12,12"
-                Visibility="Collapsed">
-          <StackPanel x:Name="CardList"/>
-        </Border>
-      </StackPanel>
-    </Border>
-
-    <!-- Perfect-Circle 34x34 Detached Satellite Bubble -->
-    <Border x:Name="SatBubble"
-            Height="34"
-            Width="34"
-            CornerRadius="17"
-            BorderThickness="1"
-            Background="#F4ECF0E6"
-            BorderBrush="#883D7A5A"
-            Margin="8,0,0,0"
-            VerticalAlignment="Top"
-            Visibility="Collapsed"
-            Cursor="Hand">
-      <Border.Effect>
-        <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.16" Color="#000000"/>
-      </Border.Effect>
-      <TextBlock x:Name="SatText"
-                 Text="+1"
-                 FontFamily="Segoe UI Variable Text, Segoe UI"
-                 FontSize="11"
-                 FontWeight="Bold"
-                 Foreground="#3D7A5A"
-                 HorizontalAlignment="Center"
-                 VerticalAlignment="Center"/>
-    </Border>
-  </StackPanel>
+      <!-- Perfect-Circle 34x34 Detached Satellite Bubble -->
+      <Border x:Name="SatBubble"
+              Height="34"
+              Width="34"
+              CornerRadius="17"
+              BorderThickness="1"
+              Background="#F4ECF0E6"
+              BorderBrush="#883D7A5A"
+              Margin="8,0,0,0"
+              VerticalAlignment="Top"
+              Visibility="Collapsed"
+              Cursor="Hand">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.16" Color="#000000"/>
+        </Border.Effect>
+        <TextBlock x:Name="SatText"
+                   Text="+1"
+                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                   FontSize="11"
+                   FontWeight="Bold"
+                   Foreground="#3D7A5A"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"/>
+      </Border>
+    </StackPanel>
+  </Grid>
 </Window>
 "@
 
@@ -242,8 +256,9 @@ $app.ShutdownMode = [System.Windows.ShutdownMode]::OnExplicitShutdown
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $window = [Windows.Markup.XamlReader]::Load($reader)
 
+$dockScale      = $window.FindName('DockScale')
+$dockSlide      = $window.FindName('DockSlide')
 $mainPill       = $window.FindName('MainPill')
-$mainShadow     = $window.FindName('MainShadow')
 $topBar         = $window.FindName('TopBar')
 $leadBadge      = $window.FindName('LeadBadge')
 $wavePanel      = $window.FindName('WavePanel')
@@ -257,12 +272,13 @@ $countBadge     = $window.FindName('CountBadge')
 $countBadgeText = $window.FindName('CountBadgeText')
 $titleText      = $window.FindName('TitleText')
 $timerText      = $window.FindName('TimerText')
+$expandClip     = $window.FindName('ExpandClip')
 $expandBody     = $window.FindName('ExpandBody')
+$expandSlide    = $window.FindName('ExpandSlide')
 $cardList       = $window.FindName('CardList')
 $satBubble      = $window.FindName('SatBubble')
 $satText        = $window.FindName('SatText')
 
-# Start smooth 3-bar Equalizer animation (exact match to CSS mavity-di-eq)
 function Start-WaveBar {
   param($Bar, [int]$DelayMs)
   $anim = New-Object System.Windows.Media.Animation.DoubleAnimation
@@ -289,47 +305,72 @@ $script:carouselIdx = 0
 $script:targetWidth = 292.0
 $script:hwnd = [IntPtr]::Zero
 $script:lastCardSig = ''
+$script:cardTitleMap = @{}
 $script:cardMetaMap = @{}
 
-function Center-WindowTop {
+function Anchor-PrimaryMonitor {
   try {
-    $window.UpdateLayout()
     $wa = [System.Windows.SystemParameters]::WorkArea
-    $w = $window.ActualWidth
-    if ($w -le 0) { $w = $script:targetWidth + 40 }
-    $window.Left = [Math]::Round($wa.Left + ($wa.Width - $w) / 2)
-    $window.Top = [Math]::Round($wa.Top + 6)
+    $window.Left = [Math]::Round($wa.Left + ($wa.Width - $window.Width) / 2)
+    $window.Top = [Math]::Round($wa.Top)
   } catch {}
+}
+
+function Animate-Double {
+  param($Target, $Prop, [double]$To, [int]$Ms, [string]$EaseType = 'Back', [double]$Amp = 0.28)
+  $anim = New-Object System.Windows.Media.Animation.DoubleAnimation
+  $anim.To = $To
+  $anim.Duration = New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds($Ms))
+  if ($EaseType -eq 'Back') {
+    $ease = New-Object System.Windows.Media.Animation.BackEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+    $ease.Amplitude = $Amp
+    $anim.EasingFunction = $ease
+  } elseif ($EaseType -eq 'Cubic') {
+    $ease = New-Object System.Windows.Media.Animation.CubicEase
+    $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+    $anim.EasingFunction = $ease
+  }
+  $Target.BeginAnimation($Prop, $anim)
+}
+
+function Trigger-TactilePop {
+  $aX = New-Object System.Windows.Media.Animation.DoubleAnimation(0.965, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(360))))
+  $aY = New-Object System.Windows.Media.Animation.DoubleAnimation(0.965, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(360))))
+  $ease = New-Object System.Windows.Media.Animation.BackEase
+  $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
+  $ease.Amplitude = 0.4
+  $aX.EasingFunction = $ease
+  $aY.EasingFunction = $ease
+  $dockScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $aX)
+  $dockScale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $aY)
 }
 
 function Animate-PillWidth {
   param([double]$NewWidth)
   if ([Math]::Abs($script:targetWidth - $NewWidth) -lt 1.0) { return }
   $script:targetWidth = $NewWidth
-  $anim = New-Object System.Windows.Media.Animation.DoubleAnimation
-  $anim.To = $NewWidth
-  $anim.Duration = New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(520))
-  $ease = New-Object System.Windows.Media.Animation.BackEase
-  $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
-  $ease.Amplitude = 0.28
-  $anim.EasingFunction = $ease
-  $mainPill.BeginAnimation([System.Windows.FrameworkElement]::WidthProperty, $anim)
+  Animate-Double $mainPill ([System.Windows.FrameworkElement]::WidthProperty) $NewWidth 620 'Back' 0.30
 }
 
 function Set-ExpandedState {
   param([bool]$Expand)
   $script:isExpanded = $Expand
+  Trigger-TactilePop
   if ($Expand) {
     $mainPill.CornerRadius = New-Object System.Windows.CornerRadius(26)
-    $topBar.Height = 42
-    $expandBody.Visibility = [System.Windows.Visibility]::Visible
+    Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 42 420 'Cubic'
     Animate-PillWidth 372
+    Animate-Double $expandClip ([System.Windows.FrameworkElement]::MaxHeightProperty) 260 640 'Back' 0.18
+    Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 1.0 380 'Cubic'
+    Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 540 'Back' 0.24
   } else {
     $mainPill.CornerRadius = New-Object System.Windows.CornerRadius(17)
-    $topBar.Height = 34
-    $expandBody.Visibility = [System.Windows.Visibility]::Collapsed
+    Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 34 380 'Cubic'
+    Animate-Double $expandClip ([System.Windows.FrameworkElement]::MaxHeightProperty) 0 440 'Cubic'
+    Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 0.0 240 'Cubic'
+    Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) -10.0 340 'Cubic'
   }
-  Center-WindowTop
 }
 
 function Set-IslandVisible {
@@ -339,7 +380,7 @@ function Set-IslandVisible {
     $script:hwnd = $helper.Handle
   }
   if ($Show) {
-    Center-WindowTop
+    Anchor-PrimaryMonitor
     if (-not $script:isShown) {
       $script:isShown = $true
       [void][MavityWin32]::ShowWindow($script:hwnd, 4) # SW_SHOWNOACTIVATE
@@ -349,22 +390,27 @@ function Set-IslandVisible {
         0, 0, 0, 0,
         ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE -bor [MavityWin32]::SWP_SHOWWINDOW)
       )
-      $anim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(240))))
-      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $anim)
+      # Silky spring drop-in from top edge
+      $dockSlide.Y = -28
+      Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 540 'Back' 0.34
+      $opAnim = New-Object System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, (New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds(260))))
+      $window.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $opAnim)
     }
   } else {
     if ($script:isShown) {
       $script:isShown = $false
       $script:isExpanded = $false
-      $expandBody.Visibility = [System.Windows.Visibility]::Collapsed
+      $expandClip.BeginAnimation([System.Windows.FrameworkElement]::MaxHeightProperty, $null)
+      $expandClip.MaxHeight = 0
+      $expandBody.Opacity = 0
       $mainPill.CornerRadius = New-Object System.Windows.CornerRadius(17)
+      $topBar.BeginAnimation([System.Windows.FrameworkElement]::HeightProperty, $null)
       $topBar.Height = 34
       [void][MavityWin32]::ShowWindow($script:hwnd, 0) # SW_HIDE
     }
   }
 }
 
-# Build a concentric Live Activity card (matches in-app .mavity-di-task 1:1)
 function New-TaskCard {
   param($Task, [bool]$IsZh, $CardBg, $CardBorder, $FgBrush, $MutedBrush, $AccentCol, [string]$MetaText)
 
@@ -386,7 +432,6 @@ function New-TaskCard {
   $row = New-Object System.Windows.Controls.DockPanel
   $row.LastChildFill = $true
 
-  # Left 28x28 concentric badge
   $iconWrap = New-Object System.Windows.Controls.Border
   $iconWrap.Width = 28
   $iconWrap.Height = 28
@@ -421,7 +466,6 @@ function New-TaskCard {
   }
   [void]$row.Children.Add($iconWrap)
 
-  # Right chevron
   $chev = New-Object System.Windows.Controls.TextBlock
   $chev.Text = [char]0x203A
   $chev.FontSize = 16
@@ -431,21 +475,21 @@ function New-TaskCard {
   [System.Windows.Controls.DockPanel]::SetDock($chev, [System.Windows.Controls.Dock]::Right)
   [void]$row.Children.Add($chev)
 
-  # Title + Meta
   $info = New-Object System.Windows.Controls.StackPanel
   $info.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
 
   $tBlk = New-Object System.Windows.Controls.TextBlock
   $tBlk.Text = [string]$Task.title
-  $tBlk.FontFamily = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI')
+  $tBlk.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI, Segoe UI Variable Text, Segoe UI')
   $tBlk.FontSize = 12.5
   $tBlk.FontWeight = [System.Windows.FontWeights]::SemiBold
   $tBlk.Foreground = $FgBrush
   $tBlk.TextTrimming = [System.Windows.TextTrimming]::CharacterEllipsis
+  $script:cardTitleMap[[string]$Task.id] = $tBlk
 
   $mBlk = New-Object System.Windows.Controls.TextBlock
   $mBlk.Text = $MetaText
-  $mBlk.FontFamily = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI')
+  $mBlk.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI, Segoe UI Variable Text, Segoe UI')
   $mBlk.FontSize = 10.5
   $mBlk.Foreground = $MutedBrush
   $mBlk.Margin = New-Object System.Windows.Thickness(0, 2, 0, 0)
@@ -457,7 +501,6 @@ function New-TaskCard {
   [void]$row.Children.Add($info)
   [void]$outer.Children.Add($row)
 
-  # Flowing Live Activity progress bar for running / waiting tasks
   if ($Task.status -eq 'running' -or $Task.status -eq 'waiting') {
     $track = New-Object System.Windows.Controls.Border
     $track.Height = 3.5
@@ -500,7 +543,6 @@ function New-TaskCard {
   return $card
 }
 
-# Single-click top bar toggles expand/collapse; double-click wakes Antigravity directly
 $topBar.Add_MouseLeftButtonDown({
   param($s, $e)
   if ($e.ClickCount -ge 2) {
@@ -514,10 +556,9 @@ $topBar.Add_MouseLeftButtonDown({
 
 $satBubble.Add_MouseLeftButtonUp({
   $script:carouselIdx++
+  Trigger-TactilePop
   Update-IslandUI
 })
-
-$window.Add_SizeChanged({ Center-WindowTop })
 
 $webClient = New-Object System.Net.WebClient
 $webClient.Encoding = [System.Text.Encoding]::UTF8
@@ -558,7 +599,6 @@ function Update-IslandUI {
     return
   }
 
-  # Theme colors synced 1:1 from Mavity CSS variables
   $baseBg = ConvertTo-WpfColor ($st.theme.bg) '#ECF0E6'
   $fgCol  = ConvertTo-WpfColor ($st.theme.fg) '#1D2822'
   $priCol = ConvertTo-WpfColor ($st.theme.primary) '#3D7A5A'
@@ -659,7 +699,6 @@ function Update-IslandUI {
   $titleText.Foreground = if ($active.Count -eq 0 -and $blocked.Count -eq 0 -and $done.Count -eq 0) { $mutedBrush } else { $fgBrush }
   $timerText.Foreground = $accentBrush
 
-  # Satellite bubble (only when collapsed & 2+ active tasks)
   if ((-not $script:isExpanded) -and ($active.Count -ge 2)) {
     $satText.Text = '+' + ($active.Count - 1)
     $satBubble.Background = $pillBrush
@@ -670,17 +709,19 @@ function Update-IslandUI {
     $satBubble.Visibility = [System.Windows.Visibility]::Collapsed
   }
 
-  # Update expanded cards (in-place timer update so progress bar never resets!)
+  # Keep cards synced (in-place title & timer updates so progress bar never resets)
   if ($script:isExpanded) {
     $sig = ($ordered | ForEach-Object { ([string]$_.id) + ':' + ([string]$_.status) }) -join '|'
     if ($ordered.Count -eq 0) { $sig = '__empty__' }
     if ($sig -ne $script:lastCardSig) {
       $script:lastCardSig = $sig
+      $script:cardTitleMap = @{}
       $script:cardMetaMap = @{}
       $cardList.Children.Clear()
       if ($ordered.Count -eq 0) {
         $emptyBlk = New-Object System.Windows.Controls.TextBlock
         $emptyBlk.Text = if ($isZh) { $zhEmpty } else { 'No background tasks running.' }
+        $emptyBlk.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI, Segoe UI')
         $emptyBlk.FontSize = 11.5
         $emptyBlk.Foreground = $mutedBrush
         $emptyBlk.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
@@ -711,10 +752,14 @@ function Update-IslandUI {
       }
     } else {
       foreach ($item in $ordered) {
-        if ($item.status -eq 'running' -and $script:cardMetaMap.ContainsKey([string]$item.id)) {
+        $tid = [string]$item.id
+        if ($script:cardTitleMap.ContainsKey($tid)) {
+          $script:cardTitleMap[$tid].Text = [string]$item.title
+        }
+        if ($item.status -eq 'running' -and $script:cardMetaMap.ContainsKey($tid)) {
           $meta = (if ($isZh) { $zhRunLbl } else { 'Running' }) + ' ' + [char]0x00B7 + ' ' + (Format-Elapsed ($nowMs - [int64]$item.startedAt))
           if ($item.subtext) { $meta = $meta + ' ' + [char]0x00B7 + ' ' + [string]$item.subtext }
-          $script:cardMetaMap[[string]$item.id].Text = $meta
+          $script:cardMetaMap[$tid].Text = $meta
         }
       }
     }
@@ -723,18 +768,17 @@ function Update-IslandUI {
   Set-IslandVisible $true
 }
 
-# Create HWND cleanly up front, then immediately hide via SW_HIDE
+# Create HWND cleanly up front, position on Primary Monitor, then hide via SW_HIDE
+Anchor-PrimaryMonitor
 $window.Show()
 $helperInit = New-Object System.Windows.Interop.WindowInteropHelper($window)
 $script:hwnd = $helperInit.Handle
 [void][MavityWin32]::ShowWindow($script:hwnd, 0)
 
-# Fast foreground-check & UI timer (300ms)
 $uiTimer = New-Object System.Windows.Threading.DispatcherTimer
 $uiTimer.Interval = [TimeSpan]::FromMilliseconds(300)
 $uiTimer.Add_Tick({ Update-IslandUI })
 
-# Bridge state poll timer (900ms)
 $pollTimer = New-Object System.Windows.Threading.DispatcherTimer
 $pollTimer.Interval = [TimeSpan]::FromMilliseconds(900)
 $pollTimer.Add_Tick({
@@ -754,7 +798,6 @@ $pollTimer.Add_Tick({
   }
 })
 
-# Auto-rotate active tasks every 3.5s when collapsed
 $rotTimer = New-Object System.Windows.Threading.DispatcherTimer
 $rotTimer.Interval = [TimeSpan]::FromMilliseconds(3500)
 $rotTimer.Add_Tick({
