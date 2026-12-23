@@ -1,0 +1,638 @@
+'use strict';
+
+const { THEMES, WALLPAPERS } = require('./presets.js');
+const { MESSAGES } = require('./i18n.js');
+
+const DEFAULT_CONFIG = {
+  storageKey: 'mavity:theme-studio:state',
+  defaultTheme: 'native',
+  defaultWallpaper: 'none',
+  defaultCustomWallpaper: '',
+  defaultGlassOpacity: 0.82,
+  defaultBlurPx: 0,
+  defaultScrimOpacity: 0.16,
+  showFloatingButton: true
+};
+
+const DYNAMIC_STYLE_ID = 'mavity-theme-studio-vars';
+
+function loadState(storageKey, cfg) {
+  const defaults = {
+    themeId: cfg.defaultTheme || 'native',
+    wallpaperId: cfg.defaultWallpaper || 'none',
+    customWallpaper: cfg.defaultCustomWallpaper || '',
+    glassOpacity: Number.isFinite(cfg.defaultGlassOpacity) ? cfg.defaultGlassOpacity : 0.82,
+    blurPx: Number.isFinite(cfg.defaultBlurPx) ? cfg.defaultBlurPx : 0,
+    scrimOpacity: Number.isFinite(cfg.defaultScrimOpacity) ? cfg.defaultScrimOpacity : 0.16
+  };
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return Object.assign({}, defaults, parsed || {});
+  } catch (_) {
+    return defaults;
+  }
+}
+
+function saveState(storageKey, st) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(st));
+  } catch (err) {
+    console.warn('[Mavity][theme-studio] Failed to save state to localStorage (image may be too large):', err);
+  }
+}
+
+/**
+ * Compress a local image File to a reasonable JPEG/WebP data URL so it fits comfortably in localStorage.
+ */
+function readAndCompressImage(file, maxDim = 1920, quality = 0.86) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx2d = canvas.getContext('2d');
+        ctx2d.drawImage(img, 0, 0, w, h);
+        try {
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch (e) {
+          resolve(String(reader.result));
+        }
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function compressImageElement(img, maxDim = 1920, quality = 0.86) {
+  try {
+    let w = img.naturalWidth || img.width;
+    let h = img.naturalHeight || img.height;
+    if (!w || !h) return img.currentSrc || img.src;
+    if (w > maxDim || h > maxDim) {
+      const ratio = Math.min(maxDim / w, maxDim / h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch (_) {
+    return img.currentSrc || img.src;
+  }
+}
+
+function isEligibleChatImage(img) {
+  if (!img || img.tagName !== 'IMG') return false;
+  if (img.closest('#mavity-theme-panel, #mavity-wallpaper-layer, #mavity-theme-fab, #mavity-status-badge')) {
+    return false;
+  }
+  const src = img.currentSrc || img.src || '';
+  if (!src || src.startsWith('data:image/svg')) return false;
+  const rect = img.getBoundingClientRect();
+  if (rect.width < 140 || rect.height < 100) return false;
+  if (img.naturalWidth && img.naturalHeight && (img.naturalWidth < 180 || img.naturalHeight < 120)) {
+    return false;
+  }
+  return true;
+}
+
+function collectChatImages(limit = 8) {
+  const imgs = Array.from(document.querySelectorAll('img')).filter(isEligibleChatImage);
+  const seen = new Set();
+  const result = [];
+  for (let i = imgs.length - 1; i >= 0 && result.length < limit; i--) {
+    const img = imgs[i];
+    const src = img.currentSrc || img.src;
+    if (seen.has(src)) continue;
+    seen.add(src);
+    result.push({ src, img });
+  }
+  return result;
+}
+
+function detectNativeIsDark() {
+  const cls = (document.body && document.body.className) || '';
+  if (cls.includes('theme-dark')) return true;
+  if (cls.includes('theme-light')) return false;
+  const scheme = getComputedStyle(document.documentElement).colorScheme || '';
+  return scheme.includes('dark');
+}
+
+let instance = null;
+
+function mount(ctx) {
+  const cfg = Object.assign({}, DEFAULT_CONFIG, ctx.config || {});
+  const t = ctx.createTranslator(MESSAGES);
+  let st = loadState(cfg.storageKey, cfg);
+  let panelOpen = false;
+
+  // 1. Wallpaper layer
+  let wpLayer = document.getElementById('mavity-wallpaper-layer');
+  if (!wpLayer) {
+    wpLayer = document.createElement('div');
+    wpLayer.id = 'mavity-wallpaper-layer';
+    wpLayer.innerHTML = '<div class="mavity-wp-media"></div><div class="mavity-wp-scrim"></div>';
+    document.body.prepend(wpLayer);
+  }
+  const wpMedia = wpLayer.querySelector('.mavity-wp-media');
+
+  // 2. Dynamic CSS variable stylesheet
+  function setDynamicCss(cssText) {
+    let styleEl = document.querySelector('style[data-mavity-style="' + DYNAMIC_STYLE_ID + '"]');
+    if (!cssText) {
+      if (styleEl) styleEl.remove();
+      return;
+    }
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.setAttribute('data-mavity-style', DYNAMIC_STYLE_ID);
+      (document.head || document.documentElement).appendChild(styleEl);
+    }
+    styleEl.textContent = cssText;
+  }
+
+  function resolveWallpaperCss() {
+    if (st.wallpaperId === 'custom' && st.customWallpaper) {
+      const escaped = st.customWallpaper.replace(/"/g, '\\"');
+      return 'url("' + escaped + '")';
+    }
+    const preset = WALLPAPERS.find((w) => w.id === st.wallpaperId);
+    if (!preset || preset.type === 'none') return 'none';
+    return preset.css;
+  }
+
+  function applyThemeAndWallpaper() {
+    const html = document.documentElement;
+    const theme = THEMES.find((t) => t.id === st.themeId) || THEMES[0];
+    const wpCss = resolveWallpaperCss();
+    const hasWallpaper = wpCss !== 'none';
+
+    // Update wallpaper layer
+    if (hasWallpaper) {
+      html.setAttribute('data-mavity-wallpaper-active', 'true');
+      wpLayer.classList.add('mavity-wp-active');
+      wpMedia.style.backgroundImage = wpCss;
+      wpLayer.style.setProperty('--mavity-wp-blur', st.blurPx + 'px');
+      const isDark = theme.mode === 'dark' || (theme.mode === 'auto' && detectNativeIsDark());
+      const scrimRgb = isDark ? '0, 0, 0' : '255, 255, 255';
+      wpLayer.style.setProperty('--mavity-wp-scrim', 'rgba(' + scrimRgb + ', ' + st.scrimOpacity + ')');
+    } else {
+      html.removeAttribute('data-mavity-wallpaper-active');
+      wpLayer.classList.remove('mavity-wp-active');
+      wpMedia.style.backgroundImage = 'none';
+    }
+
+    // Build CSS variable overrides
+    const declarations = [];
+    const alpha = Math.min(0.98, Math.max(0.35, Number(st.glassOpacity) || 0.82));
+    const sidebarAlpha = Math.min(0.98, Math.max(0.3, alpha - 0.06));
+    const cardAlpha = Math.min(0.98, Math.max(0.45, alpha + 0.08));
+
+    if (theme.vars) {
+      html.setAttribute('data-mavity-theme-active', theme.id);
+      declarations.push('color-scheme: ' + theme.mode + ' !important;');
+
+      for (const [k, v] of Object.entries(theme.vars)) {
+        declarations.push(k + ': ' + v + ' !important;');
+      }
+
+      if (hasWallpaper && theme.surfaceRgb) {
+        declarations.push('--background: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
+        declarations.push('--content: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
+        declarations.push('--ag-host-chat-bg: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
+        declarations.push('--shell: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
+        declarations.push('--sidebar: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
+        declarations.push('--onyx-frame: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
+        declarations.push('--card: rgba(' + theme.cardRgb + ', ' + cardAlpha + ') !important;');
+        declarations.push('--glass: rgba(' + theme.cardRgb + ', ' + cardAlpha + ') !important;');
+      }
+    } else if (hasWallpaper) {
+      html.setAttribute('data-mavity-theme-active', 'native-wallpaper');
+      const isDark = detectNativeIsDark();
+      const surfRgb = isDark ? '20, 21, 26' : '255, 255, 255';
+      const sideRgb = isDark ? '16, 17, 22' : '250, 250, 250';
+      declarations.push('--background: rgba(' + surfRgb + ', ' + alpha + ') !important;');
+      declarations.push('--content: rgba(' + surfRgb + ', ' + alpha + ') !important;');
+      declarations.push('--ag-host-chat-bg: rgba(' + surfRgb + ', ' + alpha + ') !important;');
+      declarations.push('--shell: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
+      declarations.push('--sidebar: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
+      declarations.push('--onyx-frame: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
+      declarations.push('--card: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
+      declarations.push('--glass: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
+    } else {
+      html.removeAttribute('data-mavity-theme-active');
+    }
+
+    if (declarations.length > 0) {
+      setDynamicCss('html[data-mavity-theme-active] {\n  ' + declarations.join('\n  ') + '\n}');
+    } else {
+      setDynamicCss('');
+    }
+  }
+
+  // 3. Build Floating Button & Theme Studio Panel
+  const fab = document.createElement('div');
+  fab.id = 'mavity-theme-fab';
+  fab.title = t('fabTooltip');
+  fab.innerHTML = ctx.icon('palette', { size: 12 }) + '<span>' + t('fabLabel') + '</span>';
+  if (!cfg.showFloatingButton) fab.style.display = 'none';
+
+  const panel = document.createElement('div');
+  panel.id = 'mavity-theme-panel';
+
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.style.display = 'none';
+
+  // Floating hover action over chat-generated images (non-destructive: lives on document.body)
+  const imgActionBtn = document.createElement('button');
+  imgActionBtn.id = 'mavity-img-wp-action';
+  imgActionBtn.type = 'button';
+  imgActionBtn.innerHTML = ctx.icon('image', { size: 12 }) + '<span>' + t('setAsWallpaper') + '</span>';
+
+  let hoveredImg = null;
+  let hideActionTimer = null;
+
+  function positionImgAction(img) {
+    const rect = img.getBoundingClientRect();
+    if (rect.width < 140 || rect.height < 100 || rect.bottom < 0 || rect.top > window.innerHeight) {
+      imgActionBtn.classList.remove('mavity-visible');
+      return;
+    }
+    imgActionBtn.classList.add('mavity-visible');
+    const btnRect = imgActionBtn.getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - btnRect.width - 8, rect.right - btnRect.width - 10));
+    const top = Math.max(8, Math.min(window.innerHeight - btnRect.height - 8, rect.top + 10));
+    imgActionBtn.style.left = Math.round(left) + 'px';
+    imgActionBtn.style.top = Math.round(top) + 'px';
+  }
+
+  function applyImageElementAsWallpaper(img) {
+    const src = compressImageElement(img);
+    if (!src) return false;
+    st.customWallpaper = src;
+    st.wallpaperId = 'custom';
+    saveState(cfg.storageKey, st);
+    applyThemeAndWallpaper();
+    if (panelOpen) renderPanel();
+    return true;
+  }
+
+  imgActionBtn.addEventListener('mouseenter', () => {
+    clearTimeout(hideActionTimer);
+  });
+
+  imgActionBtn.addEventListener('mouseleave', () => {
+    hideActionTimer = setTimeout(() => {
+      hoveredImg = null;
+      imgActionBtn.classList.remove('mavity-visible');
+    }, 150);
+  });
+
+  imgActionBtn.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!hoveredImg) return;
+    if (applyImageElementAsWallpaper(hoveredImg)) {
+      const labelSpan = imgActionBtn.querySelector('span');
+      if (labelSpan) {
+        labelSpan.textContent = t('wallpaperApplied');
+        setTimeout(() => {
+          labelSpan.textContent = t('setAsWallpaper');
+        }, 1200);
+      }
+    }
+  });
+
+  function onPointerOver(ev) {
+    const target = ev.target;
+    if (target === imgActionBtn || imgActionBtn.contains(target)) {
+      clearTimeout(hideActionTimer);
+      return;
+    }
+    const img = target && target.tagName === 'IMG' ? target : null;
+    if (img && isEligibleChatImage(img)) {
+      clearTimeout(hideActionTimer);
+      hoveredImg = img;
+      positionImgAction(img);
+    } else if (hoveredImg) {
+      clearTimeout(hideActionTimer);
+      hideActionTimer = setTimeout(() => {
+        hoveredImg = null;
+        imgActionBtn.classList.remove('mavity-visible');
+      }, 180);
+    }
+  }
+  document.addEventListener('mouseover', onPointerOver, true);
+
+  function renderPanel() {
+    const themeCardsHtml = THEMES.map((theme) => {
+      const selected = st.themeId === theme.id ? ' mavity-selected' : '';
+      const dots = theme.preview
+        .map((c) => '<span class="mavity-tp-swatch" style="background:' + c + '"></span>')
+        .join('');
+      return (
+        '<button type="button" class="mavity-tp-card' + selected + '" data-theme-id="' + theme.id + '">' +
+          '<span class="mavity-tp-swatches">' + dots + '</span>' +
+          '<span>' + t('theme.' + theme.id) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+
+    const wpTilesHtml = WALLPAPERS.map((w) => {
+      const selected = st.wallpaperId === w.id ? ' mavity-selected' : '';
+      const bg = w.preview || w.css;
+      return (
+        '<button type="button" class="mavity-wp-tile' + selected + '" data-wp-id="' + w.id + '" style="background-image:' + bg + '">' +
+          '<span class="mavity-wp-tile-label">' + t('wp.' + w.id) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+
+    const urlVal = st.customWallpaper && !st.customWallpaper.startsWith('data:')
+      ? st.customWallpaper.replace(/"/g, '&quot;')
+      : '';
+
+    const chatImages = collectChatImages(8);
+    const chatImgsHtml = chatImages.length > 0
+      ? '<div class="mavity-chat-imgs-wrap">' +
+          '<div class="mavity-chat-imgs-label">' + t('detectedImages') + ' (' + chatImages.length + ')</div>' +
+          '<div class="mavity-chat-imgs-grid">' +
+            chatImages.map((item, idx) =>
+              '<button type="button" class="mavity-chat-img-tile" data-chat-img-idx="' + idx + '" style="background-image:url(&quot;' + item.src.replace(/"/g, '&quot;') + '&quot;)" title="' + t('setAsWallpaper') + '"></button>'
+            ).join('') +
+          '</div>' +
+        '</div>'
+      : '';
+
+    panel._mavityChatImages = chatImages;
+
+    panel.innerHTML =
+      '<div class="mavity-tp-header">' +
+        '<div class="mavity-tp-title">' + ctx.icon('palette', { size: 14 }) + '<span>' + t('panelTitle') + '</span></div>' +
+        '<button type="button" class="mavity-tp-close" data-action="close" title="' + t('close') + '">' + ctx.icon('close', { size: 13 }) + '</button>' +
+      '</div>' +
+      '<div class="mavity-tp-section">' +
+        '<div class="mavity-tp-section-label">' + t('sectionThemes') + '</div>' +
+        '<div class="mavity-tp-grid">' + themeCardsHtml + '</div>' +
+      '</div>' +
+      '<div class="mavity-tp-section">' +
+        '<div class="mavity-tp-section-label">' + t('sectionWallpapers') + '</div>' +
+        '<div class="mavity-wp-grid">' + wpTilesHtml + '</div>' +
+        '<div class="mavity-tp-row">' +
+          '<input type="text" class="mavity-tp-input" id="mavity-wp-url" placeholder="' + t('urlPlaceholder') + '" value="' + urlVal + '" />' +
+          '<button type="button" class="mavity-tp-btn mavity-tp-btn-primary" data-action="apply-url">' + t('apply') + '</button>' +
+        '</div>' +
+        '<div class="mavity-tp-row">' +
+          '<button type="button" class="mavity-tp-btn" style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px" data-action="upload-file">' + ctx.icon('upload', { size: 13 }) + '<span>' + t('uploadLocal') + '</span></button>' +
+        '</div>' +
+        chatImgsHtml +
+      '</div>' +
+      '<div class="mavity-tp-section">' +
+        '<div class="mavity-tp-section-label">' + t('sectionAppearance') + '</div>' +
+        '<div class="mavity-tp-slider-row">' +
+          '<span>' + t('glassOpacity') + '</span>' +
+          '<input type="range" min="0.45" max="0.96" step="0.01" data-slider="glassOpacity" value="' + st.glassOpacity + '" />' +
+          '<span class="mavity-tp-slider-val" data-val="glassOpacity">' + Math.round(st.glassOpacity * 100) + '%</span>' +
+        '</div>' +
+        '<div class="mavity-tp-slider-row">' +
+          '<span>' + t('wallpaperBlur') + '</span>' +
+          '<input type="range" min="0" max="24" step="1" data-slider="blurPx" value="' + st.blurPx + '" />' +
+          '<span class="mavity-tp-slider-val" data-val="blurPx">' + st.blurPx + 'px</span>' +
+        '</div>' +
+        '<div class="mavity-tp-slider-row">' +
+          '<span>' + t('scrimOpacity') + '</span>' +
+          '<input type="range" min="0" max="0.65" step="0.02" data-slider="scrimOpacity" value="' + st.scrimOpacity + '" />' +
+          '<span class="mavity-tp-slider-val" data-val="scrimOpacity">' + Math.round(st.scrimOpacity * 100) + '%</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mavity-tp-footer">' +
+        '<span class="mavity-tp-hint">' + t('savedHint') + '</span>' +
+        '<button type="button" class="mavity-tp-btn" style="display:inline-flex;align-items:center;gap:5px" data-action="reset">' + ctx.icon('reset', { size: 12 }) + '<span>' + t('reset') + '</span></button>' +
+      '</div>';
+  }
+
+  function setPanelOpen(open) {
+    panelOpen = Boolean(open);
+    panel.classList.toggle('mavity-panel-open', panelOpen);
+    fab.classList.toggle('mavity-open', panelOpen);
+    if (panelOpen) renderPanel();
+  }
+
+  fab.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setPanelOpen(!panelOpen);
+  });
+
+  panel.addEventListener('click', (ev) => {
+    const target = ev.target.closest('[data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
+    if (!target) return;
+
+    const chatIdx = target.getAttribute('data-chat-img-idx');
+    if (chatIdx !== null && panel._mavityChatImages) {
+      const entry = panel._mavityChatImages[Number(chatIdx)];
+      if (entry && entry.img) {
+        applyImageElementAsWallpaper(entry.img);
+      }
+      return;
+    }
+
+    const themeId = target.getAttribute('data-theme-id');
+    if (themeId) {
+      st.themeId = themeId;
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      renderPanel();
+      return;
+    }
+
+    const wpId = target.getAttribute('data-wp-id');
+    if (wpId) {
+      st.wallpaperId = wpId;
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      renderPanel();
+      return;
+    }
+
+    const action = target.getAttribute('data-action');
+    if (action === 'close') {
+      setPanelOpen(false);
+    } else if (action === 'upload-file') {
+      fileInput.value = '';
+      fileInput.click();
+    } else if (action === 'apply-url') {
+      const input = panel.querySelector('#mavity-wp-url');
+      const url = input ? input.value.trim() : '';
+      if (url) {
+        st.customWallpaper = url;
+        st.wallpaperId = 'custom';
+        saveState(cfg.storageKey, st);
+        applyThemeAndWallpaper();
+        renderPanel();
+      }
+    } else if (action === 'reset') {
+      st = {
+        themeId: 'native',
+        wallpaperId: 'none',
+        customWallpaper: '',
+        glassOpacity: 0.82,
+        blurPx: 0,
+        scrimOpacity: 0.16
+      };
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      renderPanel();
+    }
+  });
+
+  panel.addEventListener('input', (ev) => {
+    const slider = ev.target.getAttribute('data-slider');
+    if (!slider) return;
+    const val = parseFloat(ev.target.value);
+    if (!Number.isFinite(val)) return;
+    st[slider] = val;
+    const valEl = panel.querySelector('[data-val="' + slider + '"]');
+    if (valEl) {
+      valEl.textContent = slider === 'blurPx' ? val + 'px' : Math.round(val * 100) + '%';
+    }
+    applyThemeAndWallpaper();
+  });
+
+  panel.addEventListener('change', (ev) => {
+    if (ev.target.getAttribute('data-slider')) {
+      saveState(cfg.storageKey, st);
+    }
+  });
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readAndCompressImage(file);
+      st.customWallpaper = dataUrl;
+      st.wallpaperId = 'custom';
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      renderPanel();
+      ctx.log('Applied local wallpaper:', file.name);
+    } catch (err) {
+      console.error('[Mavity][theme-studio] Failed to load local wallpaper:', err);
+    }
+  });
+
+  function onDocumentClick(ev) {
+    if (!panelOpen) return;
+    if (panel.contains(ev.target) || fab.contains(ev.target)) return;
+    setPanelOpen(false);
+  }
+  document.addEventListener('click', onDocumentClick);
+
+  document.body.appendChild(fab);
+  document.body.appendChild(panel);
+  document.body.appendChild(fileInput);
+  document.body.appendChild(imgActionBtn);
+
+  applyThemeAndWallpaper();
+
+  // Console helper API
+  window.__MAVITY_THEME__ = {
+    open: () => setPanelOpen(true),
+    close: () => setPanelOpen(false),
+    listThemes: () => THEMES.map((t) => ({ id: t.id, name: t.name, mode: t.mode })),
+    listWallpapers: () => WALLPAPERS.map((w) => ({ id: w.id, name: w.name })),
+    setTheme(themeId) {
+      if (!THEMES.some((t) => t.id === themeId)) return false;
+      st.themeId = themeId;
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      if (panelOpen) renderPanel();
+      return true;
+    },
+    setWallpaper(idOrUrl) {
+      if (!idOrUrl || idOrUrl === 'none') {
+        st.wallpaperId = 'none';
+      } else if (WALLPAPERS.some((w) => w.id === idOrUrl)) {
+        st.wallpaperId = idOrUrl;
+      } else {
+        st.customWallpaper = idOrUrl;
+        st.wallpaperId = 'custom';
+      }
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      if (panelOpen) renderPanel();
+      return true;
+    },
+    listChatImages: () => collectChatImages(12).map((x) => x.src),
+    applyLatestChatImage() {
+      const list = collectChatImages(1);
+      if (list.length === 0) return false;
+      return applyImageElementAsWallpaper(list[0].img);
+    },
+    setOptions(opts) {
+      if (!opts || typeof opts !== 'object') return;
+      if (Number.isFinite(opts.glassOpacity)) st.glassOpacity = opts.glassOpacity;
+      if (Number.isFinite(opts.blurPx)) st.blurPx = opts.blurPx;
+      if (Number.isFinite(opts.scrimOpacity)) st.scrimOpacity = opts.scrimOpacity;
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      if (panelOpen) renderPanel();
+    },
+    reset() {
+      st.themeId = 'native';
+      st.wallpaperId = 'none';
+      st.customWallpaper = '';
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      if (panelOpen) renderPanel();
+    }
+  };
+
+  instance = {
+    cleanup() {
+      clearTimeout(hideActionTimer);
+      document.removeEventListener('click', onDocumentClick);
+      document.removeEventListener('mouseover', onPointerOver, true);
+      fab.remove();
+      panel.remove();
+      fileInput.remove();
+      imgActionBtn.remove();
+      wpLayer.remove();
+      setDynamicCss('');
+      document.documentElement.removeAttribute('data-mavity-theme-active');
+      document.documentElement.removeAttribute('data-mavity-wallpaper-active');
+      delete window.__MAVITY_THEME__;
+    }
+  };
+}
+
+function unmount() {
+  if (instance && typeof instance.cleanup === 'function') {
+    instance.cleanup();
+    instance = null;
+  }
+}
+
+module.exports = {
+  name: 'theme-studio',
+  mount,
+  unmount
+};

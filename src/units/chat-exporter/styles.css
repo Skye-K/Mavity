@@ -1,0 +1,110 @@
+/* Mavity Unit: chat-exporter
+ * Clean modal dialog for exporting the active conversation as Markdown or PNG share card.
+ */
+
+#mavity-exporter-modal {
+  position: fixed;
+  right: 14px;
+  bottom: 44px;
+  width: 300px;
+  z-index: 2147483646;
+  display: none;
+  flex-direction: column;
+  border-radius: 14px;
+  padding: 14px;
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  color: #eef0f8;
+  background: rgba(20, 22, 32, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+}
+
+#mavity-exporter-modal.mavity-panel-open {
+  display: flex;
+}
+
+#mavity-exporter-modal * {
+  box-sizing: border-box;
+}
+
+.mavity-ex-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.mavity-ex-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mavity-ex-close {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mavity-ex-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.mavity-ex-meta {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.56);
+  margin-bottom: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-ex-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mavity-ex-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #eef0f8;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.mavity-ex-btn:hover {
+  background: rgba(139, 124, 255, 0.22);
+  border-color: rgba(139, 124, 255, 0.5);
+}
+
+.mavity-ex-status {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #4ade80;
+  min-height: 16px;
+}

@@ -1,0 +1,38 @@
+'use strict';
+
+/**
+ * Mavity Unified Icon System
+ *
+ * Design specification (aligned with Antigravity's native outline iconography):
+ * - Grid: 16x16 viewBox ("0 0 16 16")
+ * - Style: minimalist geometric outline (fill="none", stroke="currentColor")
+ * - Stroke: 1.4px, round linecap, round linejoin
+ *
+ * All units should render icons via `ctx.icon(name, { size, className })`
+ * instead of embedding ad-hoc SVGs or Unicode symbols.
+ */
+
+const ICON_PATHS = {
+  'chevron-right': '<path d="M6 3.75 10.25 8 6 12.25"/>',
+  'chevron-down': '<path d="M3.75 6 8 10.25 12.25 6"/>',
+  'folder': '<path d="M1.75 4.25A1.5 1.5 0 0 1 3.25 2.75h3.1l1.4 1.5h5A1.5 1.5 0 0 1 14.25 5.75v6a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5Z"/>',
+  'palette': '<path d="M8 2a6 6 0 1 0 0 12h.8a1.4 1.4 0 0 0 1.4-1.4c0-.38-.15-.74-.4-1a1.2 1.2 0 0 1 .85-2.05H12a2 2 0 0 0 2-2A5.55 5.55 0 0 0 8 2Z"/><circle cx="5.2" cy="7.2" r="0.6" fill="currentColor" stroke="none"/><circle cx="7.4" cy="5.2" r="0.6" fill="currentColor" stroke="none"/><circle cx="10.2" cy="5.8" r="0.6" fill="currentColor" stroke="none"/>',
+  'upload': '<path d="M8 10.25v-6.5M5.25 6.25 8 3.5l2.75 2.75"/><path d="M2.5 10.75v1.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-1.5"/>',
+  'download': '<path d="M8 3.25v6.5M5.25 7.25 8 10l2.75-2.75"/><path d="M2.5 10.75v1.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-1.5"/>',
+  'close': '<path d="M4 4l8 8M12 4l-8 8"/>',
+  'reset': '<path d="M3.25 7.25A4.75 4.75 0 1 1 4.6 11.1"/><path d="M3 4v3.25h3.25"/>',
+  'image': '<rect x="2" y="2.75" width="12" height="10.5" rx="1.75"/><circle cx="5.75" cy="6.25" r="1"/><path d="M2.5 11.25 6 7.75l2.5 2.5 2-2 3 3"/>',
+  'layers': '<path d="M8 2.25 2.25 5.5 8 8.75 13.75 5.5 8 2.25Z"/><path d="M2.25 8.5 8 11.75 13.75 8.5"/><path d="M2.25 11.25 8 14.25 13.75 11.25"/>',
+  'list': '<path d="M5.5 4.25h8M5.5 8h8M5.5 11.75h8"/><circle cx="2.75" cy="4.25" r="0.65" fill="currentColor" stroke="none"/><circle cx="2.75" cy="8" r="0.65" fill="currentColor" stroke="none"/><circle cx="2.75" cy="11.75" r="0.65" fill="currentColor" stroke="none"/>',
+  'bookmark': '<path d="M4.25 2.75h7.5a1 1 0 0 1 1 1v10l-4.75-2.6-4.75 2.6v-10a1 1 0 0 1 1-1Z"/>',
+  'file-text': '<path d="M4 2.25h5.25L12.5 5.5v8.25a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3.25a1 1 0 0 1 1-1Z"/><path d="M9 2.5v3.25h3.25M5.5 8.25h5M5.5 10.75h3.5"/>',
+  'copy': '<rect x="5.5" y="5.5" width="7.75" height="7.75" rx="1.25"/><path d="M3.75 10.5H3.5a1.25 1.25 0 0 1-1.25-1.25V3.5A1.25 1.25 0 0 1 3.5 2.25h5.75A1.25 1.25 0 0 1 10.5 3.5v.25"/>',
+  'check': '<path d="M3.25 8.5 6.5 11.75 12.75 4.5"/>',
+  'sliders': '<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.25" fill="currentColor"/><circle cx="10.5" cy="8" r="1.25" fill="currentColor"/><circle cx="6.75" cy="11.5" r="1.25" fill="currentColor"/>',
+  'globe': '<circle cx="8" cy="8" r="5.75"/><path d="M2.5 8h11M8 2.25a8.5 8.5 0 0 1 0 11.5M8 2.25a8.5 8.5 0 0 0 0 11.5"/>',
+  'sidebar': '<rect x="2" y="2.75" width="12" height="10.5" rx="1.5"/><path d="M6 2.75v10.5"/>'
+};
+
+module.exports = {
+  ICON_PATHS
+};

@@ -80,12 +80,12 @@ function selectMainTarget(targets, titleMatch = 'Antigravity') {
   );
   if (byTitle) return byTitle;
 
-  // Priority 3: first localhost/127.0.0.1 page
+  // Priority 3: localhost/127.0.0.1 page only (never attach to unrelated Electron apps like app://obsidian.md)
   const anyLocal = candidates.find((t) => {
     const url = String(t.url || '');
     return url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:');
   });
-  return anyLocal || candidates[0];
+  return anyLocal || null;
 }
 
 class CDPClient extends EventEmitter {

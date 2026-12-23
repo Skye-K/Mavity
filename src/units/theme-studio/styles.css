@@ -1,0 +1,395 @@
+/* Mavity Unit: theme-studio
+ * Wallpaper layer + floating Theme & Wallpaper Studio panel.
+ */
+
+#mavity-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+
+#mavity-wallpaper-layer.mavity-wp-active {
+  display: block;
+}
+
+#mavity-wallpaper-layer .mavity-wp-media {
+  position: absolute;
+  inset: -24px;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(var(--mavity-wp-blur, 0px));
+  transform: scale(1.03);
+  transition: background-image 0.25s ease, filter 0.15s ease;
+}
+
+#mavity-wallpaper-layer .mavity-wp-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--mavity-wp-scrim, rgba(0, 0, 0, 0.18));
+  transition: background 0.2s ease;
+}
+
+/* Ensure main app shell sits above the wallpaper layer */
+html[data-mavity-wallpaper-active="true"] body {
+  background: transparent !important;
+}
+
+html[data-mavity-wallpaper-active="true"] body > div:not(#mavity-wallpaper-layer):not(#mavity-theme-panel):not(#mavity-theme-fab):not(#mavity-status-badge) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Floating trigger button next to Mavity badge */
+#mavity-theme-fab {
+  position: fixed;
+  right: 98px;
+  bottom: 10px;
+  z-index: 2147483641;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(28, 28, 36, 0.72);
+  border: 1px solid rgba(124, 108, 255, 0.35);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.5;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#mavity-theme-fab:hover,
+#mavity-theme-fab.mavity-open {
+  opacity: 1;
+  transform: translateY(-1px);
+}
+
+/* Theme Studio Popover Panel */
+#mavity-theme-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 44px;
+  z-index: 2147483645;
+  width: 332px;
+  max-height: min(78vh, 620px);
+  overflow-y: auto;
+  border-radius: 14px;
+  padding: 14px;
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  color: #eef0f8;
+  background: rgba(20, 22, 32, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(18px);
+  display: none;
+}
+
+#mavity-theme-panel.mavity-panel-open {
+  display: block;
+}
+
+#mavity-theme-panel * {
+  box-sizing: border-box;
+}
+
+.mavity-tp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.mavity-tp-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mavity-tp-close {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mavity-tp-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.mavity-tp-section {
+  margin-bottom: 14px;
+}
+
+.mavity-tp-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.62);
+  margin-bottom: 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.mavity-tp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.mavity-tp-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #eef0f8;
+  cursor: pointer;
+  text-align: left;
+  font-size: 11.5px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mavity-tp-card:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.mavity-tp-card.mavity-selected {
+  border-color: #8b7cff;
+  background: rgba(139, 124, 255, 0.18);
+}
+
+.mavity-tp-swatches {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.mavity-tp-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  margin-left: -4px;
+}
+
+.mavity-tp-swatch:first-child {
+  margin-left: 0;
+}
+
+.mavity-wp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.mavity-wp-tile {
+  position: relative;
+  height: 48px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  overflow: hidden;
+  padding: 0;
+  background-size: cover;
+  background-position: center;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.mavity-wp-tile:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.mavity-wp-tile.mavity-selected {
+  border-color: #8b7cff;
+  box-shadow: 0 0 0 1px #8b7cff;
+}
+
+.mavity-wp-tile-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 4px;
+  font-size: 10px;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.52);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mavity-tp-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mavity-tp-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.28);
+  color: #ffffff;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.mavity-tp-input:focus {
+  border-color: #8b7cff;
+}
+
+.mavity-tp-btn {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef0f8;
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.mavity-tp-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.mavity-tp-btn-primary {
+  background: rgba(139, 124, 255, 0.3);
+  border-color: rgba(139, 124, 255, 0.55);
+}
+
+.mavity-tp-btn-primary:hover {
+  background: rgba(139, 124, 255, 0.45);
+}
+
+.mavity-tp-slider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.mavity-tp-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: #8b7cff;
+  cursor: pointer;
+}
+
+.mavity-tp-slider-val {
+  width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.mavity-tp-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.mavity-tp-hint {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+/* Detected chat images strip inside panel */
+.mavity-chat-imgs-wrap {
+  margin-top: 9px;
+}
+
+.mavity-chat-imgs-label {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.56);
+  margin-bottom: 5px;
+}
+
+.mavity-chat-imgs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.mavity-chat-img-tile {
+  height: 44px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  background-size: cover;
+  background-position: center;
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.mavity-chat-img-tile:hover {
+  transform: translateY(-1px);
+  border-color: #8b7cff;
+}
+
+/* Floating non-destructive hover action over chat images */
+#mavity-img-wp-action {
+  position: fixed;
+  z-index: 2147483635;
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(18, 20, 30, 0.84);
+  color: #eef0f8;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.12s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+#mavity-img-wp-action.mavity-visible {
+  display: inline-flex;
+}
+
+#mavity-img-wp-action:hover {
+  background: rgba(139, 124, 255, 0.88);
+  border-color: rgba(255, 255, 255, 0.32);
+}

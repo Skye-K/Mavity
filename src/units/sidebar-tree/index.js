@@ -5,6 +5,7 @@ const selectors = require('./selectors.js');
 const DEFAULT_CONFIG = {
   debounceMs: 100,
   storageKey: 'mavity:sidebar-tree:collapsed',
+  bindingsStorageKey: 'mavity:sidebar-tree:bindings',
   defaultCollapsed: false,
   projectSeparators: ['-', '/', '_'],
   conversationPrefixPatterns: [
@@ -14,8 +15,12 @@ const DEFAULT_CONFIG = {
   conversationSeparators: ['/', ' - '],
   enableProjectGrouping: true,
   enableConversationGrouping: true,
+  enableMentionGrouping: true,
   minExplicitGroupSize: 1,
-  minSeparatorGroupSize: 2
+  minSeparatorGroupSize: 2,
+  folderPosition: 'top',     // 'top' | 'bottom' | 'inline'
+  folderSort: 'recent',      // 'recent' | 'oldest' | 'name-asc' | 'name-desc' | 'count-desc'
+  folderItemSort: 'recent'   // 'recent' | 'oldest' | 'name-asc' | 'name-desc'
 };
 
 const FOLDER_HEIGHT_PROJECT = 30;
@@ -89,7 +94,7 @@ function parseGroupLabel(text, patterns, separators) {
 /**
  * Create a virtual folder header DOM element (owned by Mavity, never React).
  */
-function createFolderElement({ key, label, count, level, collapsed, y, indentClass, onToggle }) {
+function createFolderElement({ key, label, count, level, collapsed, y, indentClass, onToggle, iconFn }) {
   const el = document.createElement('div');
   el.className = 'mavity-tree-folder' + (indentClass ? ' ' + indentClass : '');
   el.setAttribute('data-mavity-node', 'true');
@@ -102,13 +107,11 @@ function createFolderElement({ key, label, count, level, collapsed, y, indentCla
 
   const arrow = document.createElement('span');
   arrow.className = 'mavity-tree-arrow';
-  arrow.textContent = collapsed ? '▸' : '▾';
+  arrow.innerHTML = iconFn(collapsed ? 'chevron-right' : 'chevron-down', { size: 12 });
 
   const icon = document.createElement('span');
   icon.className = 'mavity-tree-folder-icon';
-  icon.innerHTML = level === 'project'
-    ? '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.75 4.25A1.5 1.5 0 0 1 3.25 2.75h3.1l1.4 1.5h5A1.5 1.5 0 0 1 14.25 5.75v6A1.5 1.5 0 0 1 12.75 13.25h-9.5a1.5 1.5 0 0 1-1.5-1.5v-7.5Z"/></svg>'
-    : '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.3 1.3h4.7A1.5 1.5 0 0 1 14 5.8v5.7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/></svg>';
+  icon.innerHTML = iconFn('folder', { size: level === 'project' ? 13 : 12 });
 
   const titleSpan = document.createElement('span');
   titleSpan.className = 'mavity-tree-label';
@@ -171,6 +174,7 @@ function mount(ctx) {
   ]);
 
   let collapsedMap = loadCollapsedState(cfg.storageKey);
+  let bindingsMap = loadCollapsedState(cfg.bindingsStorageKey);
   let debounceTimer = null;
   let scrollRaf = null;
   let observer = null;
@@ -196,6 +200,42 @@ function mount(ctx) {
     return bucket.length >= minSize;
   }
 
+  function compareName(a, b) {
+    return String(a || '').localeCompare(String(b || ''), 'zh-CN', { numeric: true, sensitivity: 'base' });
+  }
+
+  function sortFolderItems(items, mode) {
+    const arr = items.slice();
+    if (mode === 'oldest') {
+      arr.sort((a, b) => b.index - a.index);
+    } else if (mode === 'name-asc') {
+      arr.sort((a, b) => compareName(a.title, b.title));
+    } else if (mode === 'name-desc') {
+      arr.sort((a, b) => compareName(b.title, a.title));
+    } else {
+      // 'recent' (default): native Antigravity order (smaller data-index = newer)
+      arr.sort((a, b) => a.index - b.index);
+    }
+    return arr;
+  }
+
+  function sortFolderNodes(folderNodes, mode, getMinIndex, getCount) {
+    const arr = folderNodes.slice();
+    if (mode === 'oldest') {
+      arr.sort((a, b) => getMinIndex(b) - getMinIndex(a));
+    } else if (mode === 'name-asc') {
+      arr.sort((a, b) => compareName(a.label, b.label));
+    } else if (mode === 'name-desc') {
+      arr.sort((a, b) => compareName(b.label, a.label));
+    } else if (mode === 'count-desc') {
+      arr.sort((a, b) => (getCount(b) - getCount(a)) || (getMinIndex(a) - getMinIndex(b)));
+    } else {
+      // 'recent' (default): folder containing the newest item appears on top
+      arr.sort((a, b) => getMinIndex(a) - getMinIndex(b));
+    }
+    return arr;
+  }
+
   /**
    * Build conversation-level subgroups inside a single project block.
    */
@@ -205,10 +245,17 @@ function mount(ctx) {
       return convs.map((c) => ({ kind: 'conv', row: c }));
     }
 
-    const parsedList = convs.map((c) => ({
-      row: c,
-      parsed: parseGroupLabel(c.title, convPatterns, cfg.conversationSeparators)
-    }));
+    const parsedList = convs.map((c) => {
+      let parsed = parseGroupLabel(c.title, convPatterns, cfg.conversationSeparators);
+      if (!parsed && cfg.enableMentionGrouping && c.cascadeId && bindingsMap[c.cascadeId]) {
+        parsed = {
+          group: bindingsMap[c.cascadeId],
+          rest: c.title,
+          explicit: true
+        };
+      }
+      return { row: c, parsed };
+    });
 
     // Count occurrences per group key
     const groupCounts = new Map();
@@ -221,7 +268,9 @@ function mount(ctx) {
     }
 
     // Group conversations while preserving first-seen order
-    const nodes = [];
+    const inlineNodes = [];
+    const folderNodes = [];
+    const plainNodes = [];
     const groupNodeMap = new Map();
 
     for (const item of parsedList) {
@@ -244,15 +293,39 @@ function mount(ctx) {
             items: []
           };
           groupNodeMap.set(groupName, gNode);
-          nodes.push(gNode);
+          inlineNodes.push(gNode);
+          folderNodes.push(gNode);
         }
         gNode.items.push(item.row);
       } else {
-        nodes.push({ kind: 'conv', row: item.row });
+        const plain = { kind: 'conv', row: item.row };
+        inlineNodes.push(plain);
+        plainNodes.push(plain);
       }
     }
 
-    return nodes;
+    // Sort items inside each folder
+    for (const fNode of folderNodes) {
+      fNode.items = sortFolderItems(fNode.items, cfg.folderItemSort);
+    }
+
+    if (cfg.folderPosition === 'inline') {
+      return inlineNodes;
+    }
+
+    const sortedFolders = sortFolderNodes(
+      folderNodes,
+      cfg.folderSort,
+      (f) => Math.min(...f.items.map((r) => r.index)),
+      (f) => f.items.length
+    );
+
+    if (cfg.folderPosition === 'bottom') {
+      return plainNodes.concat(sortedFolders);
+    }
+
+    // Default: 'top' — folders placed before ungrouped conversations
+    return sortedFolders.concat(plainNodes);
   }
 
   /**
@@ -277,7 +350,9 @@ function mount(ctx) {
       if (item.parsed.explicit) groupExplicit.set(g, true);
     }
 
-    const nodes = [];
+    const inlineNodes = [];
+    const folderNodes = [];
+    const plainNodes = [];
     const groupNodeMap = new Map();
 
     for (const item of parsedList) {
@@ -300,15 +375,46 @@ function mount(ctx) {
             blocks: []
           };
           groupNodeMap.set(groupName, gNode);
-          nodes.push(gNode);
+          inlineNodes.push(gNode);
+          folderNodes.push(gNode);
         }
         gNode.blocks.push(item.block);
       } else {
-        nodes.push({ kind: 'project', block: item.block });
+        const plain = { kind: 'project', block: item.block };
+        inlineNodes.push(plain);
+        plainNodes.push(plain);
       }
     }
 
-    return nodes;
+    // Sort child projects inside each project group
+    for (const fNode of folderNodes) {
+      if (cfg.folderItemSort === 'oldest') {
+        fNode.blocks.sort((a, b) => b.header.index - a.header.index);
+      } else if (cfg.folderItemSort === 'name-asc') {
+        fNode.blocks.sort((a, b) => compareName(a.projectLabel, b.projectLabel));
+      } else if (cfg.folderItemSort === 'name-desc') {
+        fNode.blocks.sort((a, b) => compareName(b.projectLabel, a.projectLabel));
+      } else {
+        fNode.blocks.sort((a, b) => a.header.index - b.header.index);
+      }
+    }
+
+    if (cfg.folderPosition === 'inline') {
+      return inlineNodes;
+    }
+
+    const sortedFolders = sortFolderNodes(
+      folderNodes,
+      cfg.folderSort,
+      (f) => Math.min(...f.blocks.map((b) => b.header.index)),
+      (f) => f.blocks.length
+    );
+
+    if (cfg.folderPosition === 'bottom') {
+      return plainNodes.concat(sortedFolders);
+    }
+
+    return sortedFolders.concat(plainNodes);
   }
 
   function setRowPosition(rowEl, y, indentClass) {
@@ -322,6 +428,37 @@ function mount(ctx) {
     rowEl.classList.remove('mavity-managed-row', 'mavity-indent-1', 'mavity-indent-2');
     rowEl.classList.add('mavity-hidden-row');
     rowEl.style.removeProperty('--mavity-y');
+  }
+
+  function syncActiveChatMentionBinding(projectBlocks) {
+    if (!cfg.enableMentionGrouping) return false;
+    const activeId = selectors.getActiveConversationId();
+    if (!activeId) return false;
+
+    // Find which project block owns the active conversation (if visible)
+    let ownerProjectLabel = '';
+    for (const b of projectBlocks || []) {
+      if (b.conversations.some((c) => c.cascadeId === activeId)) {
+        ownerProjectLabel = b.projectLabel;
+        break;
+      }
+    }
+    // Fallback: parse project name from document.title ("<Conv> - <Project> - Antigravity")
+    if (!ownerProjectLabel && document.title) {
+      const parts = document.title.split(' - ');
+      if (parts.length >= 3) {
+        ownerProjectLabel = parts[parts.length - 2].trim();
+      }
+    }
+
+    const detectedFolder = selectors.detectActiveChatMentionFolder(ownerProjectLabel);
+    if (detectedFolder && bindingsMap[activeId] !== detectedFolder) {
+      bindingsMap[activeId] = detectedFolder;
+      saveCollapsedState(cfg.bindingsStorageKey, bindingsMap);
+      ctx.debug('Bound conversation to mentioned folder:', activeId, '->', detectedFolder);
+      return true;
+    }
+    return false;
   }
 
   function applyTree() {
@@ -415,6 +552,9 @@ function mount(ctx) {
         }
       }
 
+      // Sync folder mention binding from the currently open conversation before building tree
+      syncActiveChatMentionBinding(projectBlocks);
+
       // Build tree model
       const topNodes = buildProjectNodes(projectBlocks);
       const hasAnyVirtualFolder =
@@ -472,7 +612,8 @@ function mount(ctx) {
               collapsed: groupCollapsed,
               y: cursorY,
               indentClass: projectIndent,
-              onToggle: toggleFolder
+              onToggle: toggleFolder,
+              iconFn: ctx.icon
             });
             fragment.appendChild(folderEl);
             cursorY += FOLDER_HEIGHT_CONV;
@@ -508,7 +649,8 @@ function mount(ctx) {
             collapsed: groupCollapsed,
             y: cursorY,
             indentClass: '',
-            onToggle: toggleFolder
+            onToggle: toggleFolder,
+            iconFn: ctx.icon
           });
           fragment.appendChild(folderEl);
           cursorY += FOLDER_HEIGHT_PROJECT;
@@ -604,14 +746,41 @@ function mount(ctx) {
   attachObservers();
   applyTree();
 
-  // Periodic lightweight check in case sidebar mounts asynchronously after page load
+  // Periodic lightweight check for async sidebar mount & active chat folder mentions
   const attachCheckTimer = setInterval(() => {
     const sc = selectors.getScrollContainer();
     if (sc && observedTarget !== sc) {
       attachObservers();
       applyTree();
+      return;
+    }
+    if (syncActiveChatMentionBinding()) {
+      applyTree();
     }
   }, 1500);
+
+  window.__MAVITY_TREE__ = {
+    assign(cascadeId, folderName) {
+      if (!cascadeId || !folderName) return false;
+      bindingsMap[cascadeId] = String(folderName).trim();
+      saveCollapsedState(cfg.bindingsStorageKey, bindingsMap);
+      applyTree();
+      return true;
+    },
+    unassign(cascadeId) {
+      if (!cascadeId) return false;
+      delete bindingsMap[cascadeId];
+      saveCollapsedState(cfg.bindingsStorageKey, bindingsMap);
+      applyTree();
+      return true;
+    },
+    listBindings: () => Object.assign({}, bindingsMap),
+    clearBindings() {
+      bindingsMap = {};
+      saveCollapsedState(cfg.bindingsStorageKey, bindingsMap);
+      applyTree();
+    }
+  };
 
   state = {
     cleanup() {
@@ -626,6 +795,7 @@ function mount(ctx) {
         scrollEl.removeEventListener('scroll', onScroll);
         scrollEl = null;
       }
+      delete window.__MAVITY_TREE__;
       const sc = selectors.getScrollContainer();
       const list = selectors.getListContainer(sc);
       clearLayout(list);

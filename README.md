@@ -50,7 +50,11 @@ Mavity/
 
 ## 内置单元
 
-- **`sidebar-tree`**：在侧边栏 `Projects` 视图中提供纯视觉层二级可折叠目录（支持 Project 级分隔符分组及对话级 `[分类名]` / `《书名》` 前缀分组），切回 `Idle` 视图自动还原。详情见 [src/units/sidebar-tree/README.md](src/units/sidebar-tree/README.md)。
+- **`sidebar-tree`**：在侧边栏 `Projects` 视图中提供纯视觉层二级可折叠目录（支持 Project 级分隔符分组、对话级 `[分类名]` / `《书名》` 前缀分组、对话内 `@` 文件夹引用自动归类，以及文件夹置顶与排序配置），切回 `Idle` 视图自动还原。详情见 [src/units/sidebar-tree/README.md](src/units/sidebar-tree/README.md)。
+- **`theme-studio`**：提供一键切换配色主题与自定义壁纸（内置渐变壁纸、自动检测对话中生成的图片、CLI 命令行壁纸设置、本地图片上传、自定义 URL，以及面板不透明度、壁纸模糊度与护眼遮罩实时调节）。详情见 [src/units/theme-studio/README.md](src/units/theme-studio/README.md)。
+- **`chat-outline`**：聊天区右侧悬浮可收起的长对话目录大纲，支持每轮提问快速滚动定位、高亮提示与单轮书签收藏。详情见 [src/units/chat-outline/README.md](src/units/chat-outline/README.md)。
+- **`chat-exporter`**：一键将当前对话导出为干净的 Markdown（`.md`）、复制到剪贴板，或离线渲染为高清分享长图（`.png`），自动跳过工具调用噪点。详情见 [src/units/chat-exporter/README.md](src/units/chat-exporter/README.md)。
+- **`control-center`**：点击右下角 `Mavity` 胶囊即可唤起统一可视化控制中心，图形化开关各功能单元、实时调整侧边栏排序与切换语言。详情见 [src/units/control-center/README.md](src/units/control-center/README.md)。
 
 ## 控制台 API
 

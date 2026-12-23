@@ -7,12 +7,17 @@
     "targetTitleMatch": "Antigravity"
   },
   "runtime": {
+    "locale": "auto",
     "showBadge": true,
     "debug": false,
     "watchFiles": false
   },
   "enabledUnits": [
-    "sidebar-tree"
+    "sidebar-tree",
+    "theme-studio",
+    "chat-outline",
+    "chat-exporter",
+    "control-center"
   ],
   "units": {
     "sidebar-tree": {
@@ -28,8 +33,33 @@
       "conversationSeparators": ["/", " - "],
       "enableProjectGrouping": true,
       "enableConversationGrouping": true,
+      "enableMentionGrouping": true,
       "minExplicitGroupSize": 1,
-      "minSeparatorGroupSize": 2
+      "minSeparatorGroupSize": 2,
+      "folderPosition": "top",
+      "folderSort": "recent",
+      "folderItemSort": "recent"
+    },
+    "theme-studio": {
+      "enabled": true,
+      "storageKey": "mavity:theme-studio:state",
+      "defaultTheme": "native",
+      "defaultWallpaper": "none",
+      "defaultGlassOpacity": 0.82,
+      "defaultBlurPx": 0,
+      "defaultScrimOpacity": 0.16,
+      "showFloatingButton": true
+    },
+    "chat-outline": {
+      "enabled": true,
+      "storageKey": "mavity:chat-outline:bookmarks",
+      "showFloatingButton": true
+    },
+    "chat-exporter": {
+      "enabled": true
+    },
+    "control-center": {
+      "enabled": true
     }
   }
 }

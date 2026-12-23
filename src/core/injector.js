@@ -1,5 +1,7 @@
 'use strict';
 
+const { ICON_PATHS } = require('./icons');
+
 /**
  * Generates the browser-side Mavity runtime script and injects it + units via CDP.
  */
@@ -14,14 +16,33 @@ class Injector {
    */
   buildRuntimeBootstrap() {
     const runtimeConfig = JSON.stringify({
+      locale: this.config.runtime?.locale || 'auto',
       showBadge: this.config.runtime?.showBadge !== false,
       debug: Boolean(this.config.runtime?.debug)
     });
+    const iconPathsJson = JSON.stringify(ICON_PATHS);
 
     return `
 (function initMavityRuntime() {
   const RUNTIME_VERSION = '1.0.0';
   const runtimeCfg = ${runtimeConfig};
+  const ICON_PATHS = ${iconPathsJson};
+
+  function renderIcon(name, opts) {
+    const inner = ICON_PATHS[name];
+    if (!inner) return '';
+    const size = (opts && opts.size) || 14;
+    const strokeWidth = (opts && opts.strokeWidth) || 1.4;
+    const cls = opts && opts.className ? 'mavity-icon ' + opts.className : 'mavity-icon';
+    return (
+      '<svg class="' + cls + '" width="' + size + '" height="' + size + '" ' +
+      'viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
+      'stroke-width="' + strokeWidth + '" stroke-linecap="round" stroke-linejoin="round" ' +
+      'aria-hidden="true" style="display:block;flex-shrink:0">' +
+      inner +
+      '</svg>'
+    );
+  }
 
   // Idempotent teardown if re-injected (e.g. hot reload or reconnect)
   if (window.__MAVITY__ && typeof window.__MAVITY__.destroy === 'function') {
@@ -34,6 +55,67 @@ class Injector {
 
   const registry = new Map();
   let debugMode = Boolean(runtimeCfg.debug);
+  const LOCALE_STORAGE_KEY = 'mavity:core:locale';
+
+  function normalizeLocale(val) {
+    if (!val || val === 'auto') return null;
+    const lower = String(val).toLowerCase();
+    if (lower.startsWith('zh')) return 'zh';
+    if (lower.startsWith('en')) return 'en';
+    return null;
+  }
+
+  function detectAntigravityLocale() {
+    // 1. User runtime override saved in localStorage
+    try {
+      const saved = normalizeLocale(localStorage.getItem(LOCALE_STORAGE_KEY));
+      if (saved) return saved;
+    } catch (_) {}
+
+    // 2. Explicit config.json override (when not "auto")
+    const configured = normalizeLocale(runtimeCfg.locale);
+    if (configured) return configured;
+
+    // 3. Check Antigravity's actual rendered UI labels (handles Chinese language packs even when <html lang="en">)
+    const mainSection = document.querySelector('[data-testid="section-header"][data-section-id="main-section-header"]');
+    const pinnedSection = document.querySelector('[data-testid="pinned-section-header"]');
+    const uiSample = ((mainSection && mainSection.textContent) || '') + ' ' + ((pinnedSection && pinnedSection.textContent) || '');
+    if (/[\u4e00-\u9fff]/.test(uiSample)) {
+      return 'zh';
+    }
+
+    // 4. Check document <html lang="...">
+    const htmlLang = normalizeLocale(document.documentElement && document.documentElement.lang);
+    if (htmlLang) return htmlLang;
+
+    // 5. Fallback to browser/OS navigator.language
+    return normalizeLocale(navigator.language) || 'en';
+  }
+
+  let currentLocale = detectAntigravityLocale();
+
+  const CORE_MESSAGES = {
+    en: {
+      badgeTitle: (v, active, total) => 'Mavity v' + v + ' — ' + active + '/' + total + ' units active. Click to toggle.',
+      badgeOff: 'Mavity (off)'
+    },
+    zh: {
+      badgeTitle: (v, active, total) => 'Mavity v' + v + ' — 已启用 ' + active + '/' + total + ' 个单元，点击切换',
+      badgeOff: 'Mavity (已暂停)'
+    }
+  };
+
+  function createTranslator(messages) {
+    return function t(key, ...args) {
+      const dict = (messages && (messages[currentLocale] || messages.en)) || {};
+      const fallback = (messages && messages.en) || {};
+      const val = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : fallback[key];
+      if (typeof val === 'function') return val(...args);
+      return val !== undefined ? String(val) : key;
+    };
+  }
+
+  const coreT = createTranslator(CORE_MESSAGES);
 
   function log(...args) {
     console.log('%c[Mavity]', 'color:#7c6cff;font-weight:700;', ...args);
@@ -111,6 +193,10 @@ class Injector {
     badge.title = 'Mavity Active — Click to toggle all units';
     badge.innerHTML = '<span class="mavity-dot"></span><span class="mavity-label">Mavity</span>';
     badge.addEventListener('click', () => {
+      if (window.__MAVITY_CONTROL_CENTER__ && typeof window.__MAVITY_CONTROL_CENTER__.toggle === 'function') {
+        window.__MAVITY_CONTROL_CENTER__.toggle();
+        return;
+      }
       const anyActive = Array.from(registry.values()).some((u) => u.active);
       if (anyActive) {
         api.disableAll();
@@ -130,9 +216,9 @@ class Injector {
     badge.classList.toggle('mavity-paused', activeCount === 0);
     const label = badge.querySelector('.mavity-label');
     if (label) {
-      label.textContent = activeCount > 0 ? 'Mavity (' + activeCount + ')' : 'Mavity (off)';
+      label.textContent = activeCount > 0 ? 'Mavity (' + activeCount + ')' : coreT('badgeOff');
     }
-    badge.title = 'Mavity v' + RUNTIME_VERSION + ' — ' + activeCount + '/' + totalCount + ' units active. Click to toggle.';
+    badge.title = coreT('badgeTitle', RUNTIME_VERSION, activeCount, totalCount);
   }
 
   function removeBadge() {
@@ -145,6 +231,9 @@ class Injector {
     return {
       name: entry.name,
       config: entry.config,
+      get locale() { return currentLocale; },
+      createTranslator,
+      icon: renderIcon,
       log: (...args) => log('[' + entry.name + ']', ...args),
       debug: (...args) => debugLog('[' + entry.name + ']', ...args),
       injectStyle: (cssText) => injectStyle('unit-' + entry.name, cssText),
@@ -176,6 +265,48 @@ class Injector {
   const api = {
     version: RUNTIME_VERSION,
     config: runtimeCfg,
+    get locale() { return currentLocale; },
+    icon: renderIcon,
+    listIcons: () => Object.keys(ICON_PATHS),
+
+    setLocale(nextLocale) {
+      try {
+        if (!nextLocale || nextLocale === 'auto') {
+          localStorage.removeItem(LOCALE_STORAGE_KEY);
+        } else {
+          localStorage.setItem(LOCALE_STORAGE_KEY, nextLocale);
+        }
+      } catch (_) {}
+      currentLocale = detectAntigravityLocale();
+      const activeNames = Array.from(registry.values()).filter((u) => u.active).map((u) => u.name);
+      for (const name of activeNames) {
+        this.disable(name);
+        this.enable(name);
+      }
+      updateBadge();
+      log('Locale changed to:', currentLocale);
+      return currentLocale;
+    },
+
+    getUnitConfig(unitName) {
+      const entry = registry.get(unitName);
+      if (!entry) return null;
+      return Object.assign({}, entry.config);
+    },
+
+    updateUnitConfig(unitName, patch) {
+      const entry = registry.get(unitName);
+      if (!entry || !patch || typeof patch !== 'object') return false;
+      entry.config = Object.assign({}, entry.config, patch);
+      try {
+        localStorage.setItem('mavity:unit-config:' + unitName, JSON.stringify(entry.config));
+      } catch (_) {}
+      if (entry.active) {
+        this.disable(unitName);
+        this.enable(unitName);
+      }
+      return true;
+    },
 
     registerUnit(bundle) {
       if (!bundle || !bundle.name) {
@@ -185,12 +316,20 @@ class Injector {
         this.disable(bundle.name);
       }
 
+      let mergedConfig = Object.assign({}, bundle.config || {});
+      try {
+        const savedCfg = localStorage.getItem('mavity:unit-config:' + bundle.name);
+        if (savedCfg) {
+          mergedConfig = Object.assign(mergedConfig, JSON.parse(savedCfg));
+        }
+      } catch (_) {}
+
       const unitImpl = evaluateUnitModules(bundle.modules || {});
       const entry = {
         name: bundle.name,
         impl: unitImpl,
         css: bundle.css || '',
-        config: bundle.config || {},
+        config: mergedConfig,
         active: false,
         ctx: null
       };

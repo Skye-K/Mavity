@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node scripts/launch.js",
     "dev": "node scripts/launch.js --watch",
-    "inspect": "node scripts/inspect-dom.js"
+    "inspect": "node scripts/inspect-dom.js",
+    "wallpaper": "node scripts/set-wallpaper.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

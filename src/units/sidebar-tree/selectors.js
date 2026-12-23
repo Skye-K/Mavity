@@ -13,6 +13,7 @@ const SELECTORS = {
   projectHeader: '[data-testid="project-header"]',
   projectHeaderName: '[data-testid="project-header-name"]',
   conversationRow: '[data-testid="conversation-row-sidebar"]',
+  mentionUri: 'bdi.context-scope-mention [data-uri]',
   nativeRow: ':scope > div[data-index]:not([data-mavity-node="true"])',
   mavityNodes: ':scope > [data-mavity-node="true"]'
 };
@@ -53,7 +54,8 @@ function isProjectsViewActive(listContainer) {
   const mainHeader = listContainer.querySelector(SELECTORS.mainSectionHeader);
   if (!mainHeader) return false;
   const title = (mainHeader.getAttribute('data-title') || mainHeader.textContent || '').trim();
-  return title.toLowerCase() === 'projects';
+  const lower = title.toLowerCase();
+  return lower === 'projects' || title === '项目';
 }
 
 /**
@@ -126,12 +128,16 @@ function classifyRow(rowEl) {
 
   const convRow = rowEl.querySelector(SELECTORS.conversationRow);
   if (convRow) {
+    const cascadeEl = convRow.hasAttribute('data-cascade-id')
+      ? convRow
+      : convRow.querySelector('[data-cascade-id]');
     return {
       type: 'conversation',
       el: rowEl,
       index,
       nativeY,
       height,
+      cascadeId: cascadeEl ? cascadeEl.getAttribute('data-cascade-id') : null,
       title: getConversationTitle(rowEl)
     };
   }
@@ -145,6 +151,74 @@ function classifyRow(rowEl) {
   };
 }
 
+/**
+ * Extract the active conversation UUID from the current URL (`/c/<uuid>`).
+ */
+function getActiveConversationId() {
+  const m = (location.pathname || '').match(/\/c\/([a-f0-9-]+)/i);
+  return m ? m[1] : null;
+}
+
+/**
+ * Detect a subfolder name from `@`-mentioned folders/files in the active chat.
+ * E.g. `file:///.../小说创作总工作区/认亲宴刚端茶，我把全豪门黑料投了屏` -> `认亲宴刚端茶，我把全豪门黑料投了屏`.
+ */
+function detectActiveChatMentionFolder(projectLabel) {
+  const mentions = Array.from(document.querySelectorAll(SELECTORS.mentionUri));
+  if (mentions.length === 0) return null;
+
+  function extractSubfolderFromUri(uri, isFolderIcon) {
+    if (!uri) return null;
+    let decoded = '';
+    try {
+      decoded = decodeURIComponent(uri);
+    } catch (_) {
+      decoded = uri;
+    }
+    const clean = decoded.replace(/^file:\/+/i, '').replace(/\\/g, '/').replace(/\/+$/, '');
+    const parts = clean.split('/').filter(Boolean);
+    if (parts.length === 0) return null;
+
+    if (projectLabel) {
+      const projIdx = parts.lastIndexOf(projectLabel);
+      if (projIdx !== -1 && projIdx + 1 < parts.length) {
+        const nextSeg = parts[projIdx + 1];
+        // If there is a segment after nextSeg, nextSeg is definitely a subfolder;
+        // otherwise accept nextSeg if it's a folder mention (no file extension or has folder icon).
+        if (projIdx + 2 < parts.length || isFolderIcon || !/\.[a-z0-9]{1,6}$/i.test(nextSeg)) {
+          return nextSeg;
+        }
+        return null;
+      }
+    }
+
+    if (isFolderIcon) {
+      return parts[parts.length - 1];
+    }
+    return null;
+  }
+
+  // Priority 1: Explicit folder mentions
+  for (const el of mentions) {
+    const isFolder = Boolean(el.querySelector('img[src*="folder"]'));
+    if (!isFolder) continue;
+    const uri = el.getAttribute('data-uri');
+    const folder = extractSubfolderFromUri(uri, true);
+    if (folder && folder !== projectLabel) return folder;
+  }
+
+  // Priority 2: File mentions nested inside a subfolder of the current project
+  if (projectLabel) {
+    for (const el of mentions) {
+      const uri = el.getAttribute('data-uri');
+      const folder = extractSubfolderFromUri(uri, false);
+      if (folder && folder !== projectLabel) return folder;
+    }
+  }
+
+  return null;
+}
+
 module.exports = {
   SELECTORS,
   parseTranslateY,
@@ -153,5 +227,7 @@ module.exports = {
   isProjectsViewActive,
   getNativeRows,
   getConversationTitle,
-  classifyRow
+  classifyRow,
+  getActiveConversationId,
+  detectActiveChatMentionFolder
 };

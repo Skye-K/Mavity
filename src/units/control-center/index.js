@@ -1,0 +1,207 @@
+'use strict';
+
+const { MESSAGES } = require('./i18n.js');
+
+let instance = null;
+
+function mount(ctx) {
+  const t = ctx.createTranslator(MESSAGES);
+  let panelOpen = false;
+
+  const panel = document.createElement('div');
+  panel.id = 'mavity-control-center';
+
+  function getSavedLocaleSetting() {
+    try {
+      return localStorage.getItem('mavity:core:locale') || 'auto';
+    } catch (_) {
+      return 'auto';
+    }
+  }
+
+  function renderPanel() {
+    const mavity = window.__MAVITY__;
+    if (!mavity) return;
+
+    const units = mavity.list().filter((u) => u.name !== 'control-center');
+    const unitRowsHtml = units.map((u) => {
+      const labelKey = 'unit.' + u.name;
+      const descKey = 'unit.' + u.name + '.desc';
+      const displayName = t(labelKey) !== labelKey ? t(labelKey) : u.name;
+      const desc = t(descKey) !== descKey ? t(descKey) : '';
+      return (
+        '<div class="mavity-cc-unit-row">' +
+          '<div class="mavity-cc-unit-info">' +
+            '<div class="mavity-cc-unit-name">' + displayName + '</div>' +
+            (desc ? '<div class="mavity-cc-unit-desc">' + desc + '</div>' : '') +
+          '</div>' +
+          '<button type="button" class="mavity-cc-switch' + (u.active ? ' mavity-on' : '') + '" data-toggle-unit="' + u.name + '" aria-pressed="' + String(u.active) + '"></button>' +
+        '</div>'
+      );
+    }).join('');
+
+    const stCfg = mavity.getUnitConfig('sidebar-tree') || {};
+    const fPos = stCfg.folderPosition || 'top';
+    const fSort = stCfg.folderSort || 'recent';
+    const iSort = stCfg.folderItemSort || 'recent';
+    const locSetting = getSavedLocaleSetting();
+
+    const opt = (val, cur, label) =>
+      '<option value="' + val + '"' + (val === cur ? ' selected' : '') + '>' + label + '</option>';
+
+    panel.innerHTML =
+      '<div class="mavity-cc-header">' +
+        '<div class="mavity-cc-title">' + ctx.icon('sliders', { size: 14 }) + '<span>' + t('title') + '</span></div>' +
+        '<button type="button" class="mavity-cc-close" data-action="close" title="' + t('close') + '">' + ctx.icon('close', { size: 13 }) + '</button>' +
+      '</div>' +
+      '<div class="mavity-cc-section">' +
+        '<div class="mavity-cc-label">' + t('quickActions') + '</div>' +
+        '<div class="mavity-cc-quick-grid">' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="theme">' + ctx.icon('palette', { size: 15 }) + '<span>' + t('openTheme') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="outline">' + ctx.icon('list', { size: 15 }) + '<span>' + t('openOutline') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="export">' + ctx.icon('download', { size: 15 }) + '<span>' + t('openExport') + '</span></button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mavity-cc-section">' +
+        '<div class="mavity-cc-label">' + t('unitsSection') + '</div>' +
+        '<div class="mavity-cc-unit-list">' + unitRowsHtml + '</div>' +
+      '</div>' +
+      '<div class="mavity-cc-section">' +
+        '<div class="mavity-cc-label">' + t('sidebarSettings') + '</div>' +
+        '<div class="mavity-cc-field">' +
+          '<span>' + t('folderPosition') + '</span>' +
+          '<select class="mavity-cc-select" data-st-cfg="folderPosition">' +
+            opt('top', fPos, t('posTop')) +
+            opt('bottom', fPos, t('posBottom')) +
+            opt('inline', fPos, t('posInline')) +
+          '</select>' +
+        '</div>' +
+        '<div class="mavity-cc-field">' +
+          '<span>' + t('folderSort') + '</span>' +
+          '<select class="mavity-cc-select" data-st-cfg="folderSort">' +
+            opt('recent', fSort, t('sortRecent')) +
+            opt('oldest', fSort, t('sortOldest')) +
+            opt('name-asc', fSort, t('sortNameAsc')) +
+            opt('name-desc', fSort, t('sortNameDesc')) +
+            opt('count-desc', fSort, t('sortCountDesc')) +
+          '</select>' +
+        '</div>' +
+        '<div class="mavity-cc-field">' +
+          '<span>' + t('itemSort') + '</span>' +
+          '<select class="mavity-cc-select" data-st-cfg="folderItemSort">' +
+            opt('recent', iSort, t('sortRecent')) +
+            opt('oldest', iSort, t('sortOldest')) +
+            opt('name-asc', iSort, t('sortNameAsc')) +
+            opt('name-desc', iSort, t('sortNameDesc')) +
+          '</select>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mavity-cc-section">' +
+        '<div class="mavity-cc-label">' + t('languageSection') + '</div>' +
+        '<div class="mavity-cc-seg">' +
+          '<button type="button" class="mavity-cc-seg-btn' + (locSetting === 'auto' ? ' mavity-active' : '') + '" data-locale="auto">' + t('langAuto') + '</button>' +
+          '<button type="button" class="mavity-cc-seg-btn' + (locSetting === 'en' ? ' mavity-active' : '') + '" data-locale="en">' + t('langEn') + '</button>' +
+          '<button type="button" class="mavity-cc-seg-btn' + (locSetting === 'zh' ? ' mavity-active' : '') + '" data-locale="zh">' + t('langZh') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mavity-cc-footer">' +
+        '<span>' + t('footerVersion', mavity.version) + '</span>' +
+        '<span>A modular enhancement toolkit</span>' +
+      '</div>';
+  }
+
+  function setOpen(open) {
+    panelOpen = Boolean(open);
+    panel.classList.toggle('mavity-panel-open', panelOpen);
+    if (panelOpen) renderPanel();
+  }
+
+  panel.addEventListener('click', (ev) => {
+    const closeBtn = ev.target.closest('[data-action="close"]');
+    if (closeBtn) {
+      setOpen(false);
+      return;
+    }
+
+    const quickBtn = ev.target.closest('[data-quick]');
+    if (quickBtn) {
+      const action = quickBtn.getAttribute('data-quick');
+      setOpen(false);
+      if (action === 'theme') {
+        if (!window.__MAVITY_THEME__) window.__MAVITY__.enable('theme-studio');
+        if (window.__MAVITY_THEME__) window.__MAVITY_THEME__.open();
+      } else if (action === 'outline') {
+        if (!window.__MAVITY_OUTLINE__) window.__MAVITY__.enable('chat-outline');
+        if (window.__MAVITY_OUTLINE__) window.__MAVITY_OUTLINE__.open();
+      } else if (action === 'export') {
+        if (!window.__MAVITY_EXPORTER__) window.__MAVITY__.enable('chat-exporter');
+        if (window.__MAVITY_EXPORTER__) window.__MAVITY_EXPORTER__.open();
+      }
+      return;
+    }
+
+    const toggleUnitBtn = ev.target.closest('[data-toggle-unit]');
+    if (toggleUnitBtn) {
+      const unitName = toggleUnitBtn.getAttribute('data-toggle-unit');
+      window.__MAVITY__.toggle(unitName);
+      renderPanel();
+      return;
+    }
+
+    const locBtn = ev.target.closest('[data-locale]');
+    if (locBtn) {
+      const nextLoc = locBtn.getAttribute('data-locale');
+      window.__MAVITY__.setLocale(nextLoc);
+      // After setLocale re-mounts control-center, re-open it seamlessly
+      setTimeout(() => {
+        if (window.__MAVITY_CONTROL_CENTER__) {
+          window.__MAVITY_CONTROL_CENTER__.open();
+        }
+      }, 20);
+    }
+  });
+
+  panel.addEventListener('change', (ev) => {
+    const sel = ev.target.closest('[data-st-cfg]');
+    if (!sel) return;
+    const key = sel.getAttribute('data-st-cfg');
+    window.__MAVITY__.updateUnitConfig('sidebar-tree', { [key]: sel.value });
+  });
+
+  function onDocumentClick(ev) {
+    if (!panelOpen) return;
+    if (panel.contains(ev.target)) return;
+    if (ev.target.closest('#mavity-status-badge')) return;
+    setOpen(false);
+  }
+  document.addEventListener('click', onDocumentClick);
+
+  document.body.appendChild(panel);
+
+  window.__MAVITY_CONTROL_CENTER__ = {
+    open: () => setOpen(true),
+    close: () => setOpen(false),
+    toggle: () => setOpen(!panelOpen)
+  };
+
+  instance = {
+    cleanup() {
+      document.removeEventListener('click', onDocumentClick);
+      panel.remove();
+      delete window.__MAVITY_CONTROL_CENTER__;
+    }
+  };
+}
+
+function unmount() {
+  if (instance && typeof instance.cleanup === 'function') {
+    instance.cleanup();
+    instance = null;
+  }
+}
+
+module.exports = {
+  name: 'control-center',
+  mount,
+  unmount
+};

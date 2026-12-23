@@ -26,3 +26,6 @@ Mavity 的首个功能单元：为 Antigravity 侧边栏 `Projects` 视图提供
 | `enableConversationGrouping` | `true` | 是否开启对话级二级分组 |
 | `minExplicitGroupSize` | `1` | 显式前缀（`[...]` / `《...》`）成组最小数量 |
 | `minSeparatorGroupSize` | `2` | 分隔符拆分成组最小数量 |
+| `folderPosition` | `"top"` | 虚拟文件夹相对普通对话的位置：`top`（置顶，默认）/ `bottom`（置底）/ `inline`（按首次出现位置） |
+| `folderSort` | `"recent"` | 虚拟文件夹之间的排序：`recent`（最新在前，默认）/ `oldest`（最旧在前）/ `name-asc`（名称升序）/ `name-desc`（名称降序）/ `count-desc`（对话数多者在前） |
+| `folderItemSort` | `"recent"` | 文件夹内部子项排序：`recent`（最新在前，默认）/ `oldest`（最旧在前）/ `name-asc`（名称升序）/ `name-desc`（名称降序） |
