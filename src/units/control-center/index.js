@@ -128,8 +128,11 @@ function mount(ctx) {
         '</div>' +
       '</div>' +
       '<div class="mavity-cc-footer">' +
-        '<span>' + t('footerVersion', mavity.version) + '</span>' +
-        '<span>© 2026 凯风 (kaifeng)</span>' +
+        '<div class="mavity-cc-footer-tagline">A modular enhancement toolkit for Antigravity</div>' +
+        '<div class="mavity-cc-footer-row">' +
+          '<span>' + t('footerVersion', mavity.version) + '</span>' +
+          '<span>© 2026 凯风 (kaifeng)</span>' +
+        '</div>' +
       '</div>';
   }
 

@@ -394,7 +394,8 @@ button[aria-label*="回到顶部"] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 240px;
+  padding: 2px 0;
+  max-height: 244px;
   overflow-y: auto;
 }
 
