@@ -241,6 +241,165 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
+/* Diagnostics & Logs Card */
+.mavity-cc-diag-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  background: var(--muted, rgba(10, 10, 12, 0.035));
+}
+
+.mavity-cc-diag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mavity-cc-diag-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--secondary-foreground, #3f3f46);
+}
+
+.mavity-cc-diag-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-cc-diag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted-foreground, #a1a1aa);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mavity-cc-diag-dot.mavity-ok {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+
+.mavity-cc-diag-dot.mavity-warn {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+}
+
+.mavity-cc-diag-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.mavity-cc-diag-toggle:hover,
+.mavity-cc-diag-toggle.mavity-open {
+  background: var(--onyx-raised, var(--card, #ffffff));
+  border-color: var(--border, rgba(10, 10, 12, 0.08));
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-cc-diag-viewer {
+  display: none;
+  max-height: 138px;
+  overflow-y: auto;
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--secondary-foreground, #3f3f46);
+  word-break: break-all;
+}
+
+.mavity-cc-diag-viewer.mavity-open {
+  display: block;
+}
+
+.mavity-cc-diag-line {
+  padding: 1px 0;
+  border-bottom: 1px dashed color-mix(in srgb, var(--border, rgba(10, 10, 12, 0.08)) 65%, transparent);
+}
+
+.mavity-cc-diag-line:last-child {
+  border-bottom: none;
+}
+
+.mavity-cc-diag-line.mavity-lvl-error {
+  color: #dc2626;
+}
+
+.mavity-cc-diag-line.mavity-lvl-warn {
+  color: #d97706;
+}
+
+.mavity-cc-diag-empty {
+  color: var(--muted-foreground, #71717a);
+  text-align: center;
+  padding: 10px 0;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.mavity-cc-diag-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.mavity-cc-diag-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--secondary-foreground, #3f3f46);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.mavity-cc-diag-btn:hover {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 10%, var(--onyx-raised, var(--card, #ffffff)));
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 36%, transparent);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-cc-diag-btn:active {
+  transform: scale(0.98);
+}
+
+.mavity-cc-diag-btn.mavity-done {
+  border-color: rgba(22, 163, 74, 0.4);
+  color: #16a34a;
+}
+
 .mavity-cc-footer {
   display: flex;
   flex-direction: column;

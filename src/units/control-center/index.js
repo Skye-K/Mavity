@@ -13,9 +13,104 @@ let instance = null;
 function mount(ctx) {
   const t = ctx.createTranslator(MESSAGES);
   let panelOpen = false;
+  let diagExpanded = false;
+  let cachedDiag = { online: false, header: '', lines: [] };
+
+  const BRIDGE_URL = 'http://127.0.0.1:37821';
 
   const panel = document.createElement('div');
   panel.id = 'mavity-control-center';
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function flashButton(btn, doneText) {
+    if (!btn) return;
+    const origHtml = btn.innerHTML;
+    btn.classList.add('mavity-done');
+    btn.innerHTML = ctx.icon('check', { size: 13 }) + '<span>' + doneText + '</span>';
+    setTimeout(() => {
+      if (!btn.isConnected) return;
+      btn.classList.remove('mavity-done');
+      btn.innerHTML = origHtml;
+    }, 1500);
+  }
+
+  function buildDiagnosticsText(data) {
+    const browserLogs = (window.__MAVITY__ && typeof window.__MAVITY__.logs === 'function')
+      ? window.__MAVITY__.logs()
+      : [];
+    const header = (data && data.header) || ('Mavity v' + (window.__MAVITY__ ? window.__MAVITY__.version : '') + ' Diagnostics');
+    const bridgeLines = (data && Array.isArray(data.lines)) ? data.lines : [];
+    return (
+      header + '\n\n--- Bridge & Host Logs ---\n' +
+      (bridgeLines.join('\n') || '(none)') +
+      '\n\n--- Browser Runtime Logs ---\n' +
+      (browserLogs.join('\n') || '(none)') + '\n'
+    );
+  }
+
+  function updateDiagUI() {
+    const dot = panel.querySelector('.mavity-cc-diag-dot');
+    const statusText = panel.querySelector('.mavity-cc-diag-status-text');
+    const viewer = panel.querySelector('.mavity-cc-diag-viewer');
+    if (!dot || !statusText || !viewer) return;
+
+    const browserLogs = (window.__MAVITY__ && typeof window.__MAVITY__.logs === 'function')
+      ? window.__MAVITY__.logs()
+      : [];
+    const allLines = cachedDiag.lines.concat(browserLogs);
+    const errCount = allLines.filter((l) => /\[ERROR\]/i.test(l)).length;
+
+    dot.classList.remove('mavity-ok', 'mavity-warn');
+    if (!cachedDiag.online) {
+      statusText.textContent = t('diagOffline', browserLogs.length);
+    } else if (errCount > 0) {
+      dot.classList.add('mavity-warn');
+      statusText.textContent = t('diagWithErrors', allLines.length, errCount);
+    } else {
+      dot.classList.add('mavity-ok');
+      statusText.textContent = t('diagHealthy', allLines.length);
+    }
+
+    if (allLines.length === 0) {
+      viewer.innerHTML = '<div class="mavity-cc-diag-empty">' + t('diagEmpty') + '</div>';
+    } else {
+      const recent = allLines.slice(-30);
+      viewer.innerHTML = recent.map((line) => {
+        let cls = 'mavity-cc-diag-line';
+        if (/\[ERROR\]/i.test(line)) cls += ' mavity-lvl-error';
+        else if (/\[WARN\]/i.test(line)) cls += ' mavity-lvl-warn';
+        return '<div class="' + cls + '">' + escapeHtml(line) + '</div>';
+      }).join('');
+      if (diagExpanded) viewer.scrollTop = viewer.scrollHeight;
+    }
+  }
+
+  function refreshDiagnostics() {
+    fetch(BRIDGE_URL + '/api/logs/recent?lines=120')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.ok) {
+          cachedDiag = {
+            online: true,
+            header: data.header || '',
+            lines: Array.isArray(data.lines) ? data.lines : []
+          };
+        } else {
+          cachedDiag = { online: false, header: '', lines: [] };
+        }
+        if (panelOpen) updateDiagUI();
+      })
+      .catch(() => {
+        cachedDiag = { online: false, header: '', lines: [] };
+        if (panelOpen) updateDiagUI();
+      });
+  }
 
   function getSavedLocaleSetting() {
     try {
@@ -147,9 +242,23 @@ function mount(ctx) {
       '</div>' +
       '<div class="mavity-cc-section">' +
         '<div class="mavity-cc-label">' + t('diagSection') + '</div>' +
-        '<div class="mavity-cc-field" style="margin-bottom:0;gap:6px">' +
-          '<button type="button" class="mavity-cc-select" style="flex:1" data-action="export-logs">' + t('diagExport') + '</button>' +
-          '<button type="button" class="mavity-cc-select" style="flex:1" data-action="open-logs-dir">' + t('diagOpenDir') + '</button>' +
+        '<div class="mavity-cc-diag-card">' +
+          '<div class="mavity-cc-diag-header">' +
+            '<div class="mavity-cc-diag-status">' +
+              '<span class="mavity-cc-diag-dot"></span>' +
+              '<span class="mavity-cc-diag-status-text">' + t('diagLoading') + '</span>' +
+            '</div>' +
+            '<button type="button" class="mavity-cc-diag-toggle' + (diagExpanded ? ' mavity-open' : '') + '" data-action="toggle-logs-preview">' +
+              ctx.icon('terminal', { size: 12 }) +
+              '<span>' + (diagExpanded ? t('diagHide') : t('diagPreview')) + '</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="mavity-cc-diag-viewer' + (diagExpanded ? ' mavity-open' : '') + '"></div>' +
+          '<div class="mavity-cc-diag-actions">' +
+            '<button type="button" class="mavity-cc-diag-btn" data-action="export-logs">' + ctx.icon('download', { size: 13 }) + '<span>' + t('diagExport') + '</span></button>' +
+            '<button type="button" class="mavity-cc-diag-btn" data-action="copy-logs">' + ctx.icon('copy', { size: 13 }) + '<span>' + t('diagCopy') + '</span></button>' +
+            '<button type="button" class="mavity-cc-diag-btn" data-action="open-logs-dir">' + ctx.icon('folder-open', { size: 13 }) + '<span>' + t('diagOpenDir') + '</span></button>' +
+          '</div>' +
         '</div>' +
       '</div>' +
       '<div class="mavity-cc-footer">' +
@@ -164,7 +273,11 @@ function mount(ctx) {
   function setOpen(open) {
     panelOpen = Boolean(open);
     panel.classList.toggle('mavity-panel-open', panelOpen);
-    if (panelOpen) renderPanel();
+    if (panelOpen) {
+      renderPanel();
+      updateDiagUI();
+      refreshDiagnostics();
+    }
   }
 
   panel.addEventListener('click', (ev) => {
@@ -182,22 +295,28 @@ function mount(ctx) {
       return;
     }
 
+    const togglePreviewBtn = ev.target.closest('[data-action="toggle-logs-preview"]');
+    if (togglePreviewBtn) {
+      diagExpanded = !diagExpanded;
+      togglePreviewBtn.classList.toggle('mavity-open', diagExpanded);
+      const labelSpan = togglePreviewBtn.querySelector('span');
+      if (labelSpan) labelSpan.textContent = diagExpanded ? t('diagHide') : t('diagPreview');
+      const viewer = panel.querySelector('.mavity-cc-diag-viewer');
+      if (viewer) {
+        viewer.classList.toggle('mavity-open', diagExpanded);
+        if (diagExpanded) viewer.scrollTop = viewer.scrollHeight;
+      }
+      if (diagExpanded) refreshDiagnostics();
+      return;
+    }
+
     const exportLogsBtn = ev.target.closest('[data-action="export-logs"]');
     if (exportLogsBtn) {
-      const bridgeUrl = 'http://127.0.0.1:37821';
-      fetch(bridgeUrl + '/api/logs/recent?lines=300')
+      fetch(BRIDGE_URL + '/api/logs/recent?lines=300')
         .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
         .then((data) => {
-          const browserLogs = (window.__MAVITY__ && typeof window.__MAVITY__.logs === 'function')
-            ? window.__MAVITY__.logs()
-            : [];
-          const header = (data && data.header) || ('Mavity v' + (window.__MAVITY__ ? window.__MAVITY__.version : '') + ' Diagnostics');
-          const bridgeLines = (data && Array.isArray(data.lines)) ? data.lines : [];
-          const content =
-            header + '\n\n--- Bridge & Host Logs ---\n' +
-            (bridgeLines.join('\n') || '(none)') +
-            '\n\n--- Browser Runtime Logs ---\n' +
-            (browserLogs.join('\n') || '(none)') + '\n';
+          const content = buildDiagnosticsText(data || cachedDiag);
           const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -207,14 +326,39 @@ function mount(ctx) {
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
-        })
-        .catch(() => {});
+          flashButton(exportLogsBtn, t('diagExported'));
+        });
+      return;
+    }
+
+    const copyLogsBtn = ev.target.closest('[data-action="copy-logs"]');
+    if (copyLogsBtn) {
+      fetch(BRIDGE_URL + '/api/logs/recent?lines=200')
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .then((data) => {
+          const content = buildDiagnosticsText(data || cachedDiag);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(content).then(() => flashButton(copyLogsBtn, t('diagCopied')));
+          }
+          const ta = document.createElement('textarea');
+          ta.value = content;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (_) {}
+          ta.remove();
+          flashButton(copyLogsBtn, t('diagCopied'));
+        });
       return;
     }
 
     const openLogsBtn = ev.target.closest('[data-action="open-logs-dir"]');
     if (openLogsBtn) {
-      fetch('http://127.0.0.1:37821/api/logs/open', { method: 'POST' }).catch(() => {});
+      fetch(BRIDGE_URL + '/api/logs/open', { method: 'POST' })
+        .then(() => flashButton(openLogsBtn, t('diagOpened')))
+        .catch(() => {});
       return;
     }
 
