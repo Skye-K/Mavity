@@ -390,16 +390,6 @@ button[aria-label*="回到顶部"] {
   border-top-color: var(--border, rgba(10, 10, 12, 0.08));
 }
 
-.mavity-di-subhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 4px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--muted-foreground, #71717a);
-}
-
 .mavity-di-list {
   display: flex;
   flex-direction: column;
@@ -499,10 +489,10 @@ button[aria-label*="回到顶部"] {
 /* Flowing Live Activity Progress Shimmer Track */
 .mavity-di-progress {
   position: relative;
-  height: 3px;
+  height: 3.5px;
   width: 100%;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--foreground, #0a0a0c) 8%, transparent);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 14%, transparent);
   overflow: hidden;
 }
 
@@ -511,9 +501,9 @@ button[aria-label*="回到顶部"] {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 42%;
+  width: 46%;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--primary, #2f75c3), transparent);
+  background: linear-gradient(90deg, transparent, var(--primary, #2f75c3) 24%, var(--primary, #2f75c3) 76%, transparent);
   animation: mavity-di-flow 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 

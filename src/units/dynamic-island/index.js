@@ -203,6 +203,7 @@ function mount(ctx) {
   let lastStateCls = 'mavity-island-idle';
   let lastLeadingKey = '';
   let lastPillText = '';
+  let lastListSig = '';
   let carouselIdx = 0;
   const autoRotate = cfg.autoRotate !== false;
   const tracked = new Map();
@@ -235,10 +236,6 @@ function mount(ctx) {
       '<span class="mavity-di-timer"></span>' +
     '</div>' +
     '<div class="mavity-di-collapse"><div class="mavity-di-collapse-inner"><div class="mavity-di-body">' +
-      '<div class="mavity-di-subhead">' +
-        '<span class="mavity-di-card-title">' + escapeHtml(t('cardTitle')) + '</span>' +
-        '<span class="mavity-di-count">0</span>' +
-      '</div>' +
       '<div class="mavity-di-list"></div>' +
     '</div></div></div>';
 
@@ -254,7 +251,6 @@ function mount(ctx) {
   const badgeEl = island.querySelector('.mavity-di-badge');
   const textEl = island.querySelector('.mavity-di-text');
   const timerEl = island.querySelector('.mavity-di-timer');
-  const countEl = island.querySelector('.mavity-di-count');
   const listEl = island.querySelector('.mavity-di-list');
   const satLabelEl = satellite.querySelector('.mavity-sat-label');
 
@@ -446,35 +442,60 @@ function mount(ctx) {
     timerEl.style.display = timerText ? '' : 'none';
 
     const ordered = waiting.concat(running, blockedList, done);
-    countEl.textContent = String(ordered.length);
+    const listSig = ordered.map((x) => x.id + ':' + x.status).join('|');
 
-    listEl.innerHTML = ordered.length > 0
-      ? ordered.map((item) => {
-          const statusLabel = item.status === 'waiting'
-            ? t('statusWaiting')
-            : item.status === 'running'
-              ? t('statusRunning') + ' · ' + formatElapsed(now - item.startedAt)
-              : item.status === 'blocked'
-                ? t('statusBlocked')
-                : t('statusDone');
-          const progressHtml = (item.status === 'running' || item.status === 'waiting')
-            ? '<div class="mavity-di-progress ' + item.status + '"></div>'
-            : '';
-          return (
-            '<div class="mavity-di-task" data-jump-id="' + escapeHtml(item.id) + '" title="' + escapeHtml(t('jumpTooltip')) + '">' +
-              '<div class="mavity-di-task-main">' +
-                '<span class="mavity-di-task-icon ' + item.status + '">' + renderSemanticGlyph(item.status, item.title, item.subtext) + '</span>' +
-                '<div class="mavity-di-task-info">' +
-                  '<div class="mavity-di-task-title">' + escapeHtml(item.title) + '</div>' +
-                  '<div class="mavity-di-task-meta">' + escapeHtml(statusLabel + (item.subtext ? ' · ' + item.subtext : '')) + '</div>' +
-                '</div>' +
-                '<span class="mavity-di-task-chevron">' + ctx.icon('chevron-right', { size: 12 }) + '</span>' +
+    if (ordered.length === 0) {
+      if (lastListSig !== '__empty__') {
+        lastListSig = '__empty__';
+        listEl.innerHTML = '<div class="mavity-di-empty">' + escapeHtml(t('empty')) + '</div>';
+      }
+    } else if (listSig !== lastListSig) {
+      lastListSig = listSig;
+      listEl.innerHTML = ordered.map((item) => {
+        const statusLabel = item.status === 'waiting'
+          ? t('statusWaiting')
+          : item.status === 'running'
+            ? t('statusRunning') + ' · ' + formatElapsed(now - item.startedAt)
+            : item.status === 'blocked'
+              ? t('statusBlocked')
+              : t('statusDone');
+        const progressHtml = (item.status === 'running' || item.status === 'waiting')
+          ? '<div class="mavity-di-progress ' + item.status + '"></div>'
+          : '';
+        return (
+          '<div class="mavity-di-task" data-jump-id="' + escapeHtml(item.id) + '" title="' + escapeHtml(t('jumpTooltip')) + '">' +
+            '<div class="mavity-di-task-main">' +
+              '<span class="mavity-di-task-icon ' + item.status + '">' + renderSemanticGlyph(item.status, item.title, item.subtext) + '</span>' +
+              '<div class="mavity-di-task-info">' +
+                '<div class="mavity-di-task-title">' + escapeHtml(item.title) + '</div>' +
+                '<div class="mavity-di-task-meta">' + escapeHtml(statusLabel + (item.subtext ? ' · ' + item.subtext : '')) + '</div>' +
               '</div>' +
-              progressHtml +
-            '</div>'
-          );
-        }).join('')
-      : '<div class="mavity-di-empty">' + escapeHtml(t('empty')) + '</div>';
+              '<span class="mavity-di-task-chevron">' + ctx.icon('chevron-right', { size: 12 }) + '</span>' +
+            '</div>' +
+            progressHtml +
+          '</div>'
+        );
+      }).join('');
+    } else {
+      // Update text & timer in-place so the flowing progress bar & waveform animations never reset!
+      const cards = listEl.querySelectorAll('.mavity-di-task');
+      ordered.forEach((item, idx) => {
+        const card = cards[idx];
+        if (!card) return;
+        const statusLabel = item.status === 'waiting'
+          ? t('statusWaiting')
+          : item.status === 'running'
+            ? t('statusRunning') + ' · ' + formatElapsed(now - item.startedAt)
+            : item.status === 'blocked'
+              ? t('statusBlocked')
+              : t('statusDone');
+        const titleNode = card.querySelector('.mavity-di-task-title');
+        const metaNode = card.querySelector('.mavity-di-task-meta');
+        const nextMeta = statusLabel + (item.subtext ? ' · ' + item.subtext : '');
+        if (titleNode && titleNode.textContent !== item.title) titleNode.textContent = item.title;
+        if (metaNode && metaNode.textContent !== nextMeta) metaNode.textContent = nextMeta;
+      });
+    }
   }
 
   function runDemo() {
