@@ -63,6 +63,9 @@ public static class MavityWin32 {
   [DllImport("user32.dll")]
   public static extern bool SetForegroundWindow(IntPtr hWnd);
 
+  [DllImport("user32.dll")]
+  public static extern short GetAsyncKeyState(int vKey);
+
   public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
   public const uint SWP_NOSIZE = 0x0001;
   public const uint SWP_NOMOVE = 0x0002;
@@ -496,6 +499,21 @@ $radiusTimer.Add_Tick({
   }
 })
 
+$outsideClickTimer = New-Object System.Windows.Threading.DispatcherTimer
+$outsideClickTimer.Interval = [TimeSpan]::FromMilliseconds(40)
+$outsideClickTimer.Add_Tick({
+  if (-not $script:isExpanded) {
+    $outsideClickTimer.Stop()
+    return
+  }
+  $lDown = ([MavityWin32]::GetAsyncKeyState(0x01) -band 0x8000) -ne 0
+  $rDown = ([MavityWin32]::GetAsyncKeyState(0x02) -band 0x8000) -ne 0
+  if (($lDown -or $rDown) -and (-not $mainPill.IsMouseOver) -and (-not $satBubble.IsMouseOver)) {
+    Set-ExpandedState $false
+    Update-IslandUI
+  }
+})
+
 function Set-ExpandedState {
   param([bool]$Expand)
   $script:isExpanded = $Expand
@@ -507,6 +525,7 @@ function Set-ExpandedState {
     $exactH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
     $script:targetRadius = 26.0
     $radiusTimer.Start()
+    $outsideClickTimer.Start()
     Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 42 460 'Cubic'
     Animate-PillWidth 372
     Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $exactH 680 'Back' 0.28
@@ -514,6 +533,7 @@ function Set-ExpandedState {
     Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 600 'Back' 0.26
     Animate-Double $expandBlur ([System.Windows.Media.Effects.BlurEffect]::RadiusProperty) 0.0 420 'Cubic'
   } else {
+    $outsideClickTimer.Stop()
     $script:targetRadius = 17.0
     $radiusTimer.Start()
     Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 34 400 'Cubic'
