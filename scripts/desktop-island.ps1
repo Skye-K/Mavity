@@ -109,19 +109,25 @@ function Test-AntigravityVisibleOnScreen {
       $w = $rect.Right - $rect.Left
       $h = $rect.Bottom - $rect.Top
       if ($w -gt 200 -and $h -gt 200) {
-        # Sample a point near Antigravity's upper-center chat area (below the desktop island strip)
-        $pt = New-Object MavityWin32+POINT
-        $pt.X = [int]($rect.Left + $w / 2)
-        $pt.Y = [int]($rect.Top + 130)
-        $hit = [MavityWin32]::WindowFromPoint($pt)
-        if ($hit -ne [IntPtr]::Zero) {
-          $root = [MavityWin32]::GetAncestor($hit, 2) # GA_ROOT
-          if ($root -eq $hAgy -or $hit -eq $hAgy) {
-            return $true
+        # Sample 3 points directly across Antigravity's in-app Dynamic Island band (Top + 66, below desktop island strip).
+        # If ANY point of the in-app island is still unobstructed (even when a small non-fullscreen window is in front),
+        # keep the Desktop Island hidden so two islands NEVER appear together!
+        $midX = [int]($rect.Left + $w / 2)
+        $sampleY = [int]($rect.Top + 66)
+        foreach ($dx in @(-80, 0, 80)) {
+          $pt = New-Object MavityWin32+POINT
+          $pt.X = $midX + $dx
+          $pt.Y = $sampleY
+          $hit = [MavityWin32]::WindowFromPoint($pt)
+          if ($hit -ne [IntPtr]::Zero -and $hit -ne $script:hwnd) {
+            $root = [MavityWin32]::GetAncestor($hit, 2) # GA_ROOT
+            if ($root -eq $hAgy -or $hit -eq $hAgy) {
+              return $true
+            }
+            [uint32]$hitPid = 0
+            [void][MavityWin32]::GetWindowThreadProcessId($hit, [ref]$hitPid)
+            if ($hitPid -eq $agy.Id) { return $true }
           }
-          [uint32]$hitPid = 0
-          [void][MavityWin32]::GetWindowThreadProcessId($hit, [ref]$hitPid)
-          if ($hitPid -eq $agy.Id) { return $true }
         }
       }
     }
