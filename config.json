@@ -17,8 +17,33 @@
     "theme-studio",
     "chat-outline",
     "chat-exporter",
+    "reading-enhancer",
+    "calendar-sync",
+    "project-files",
+    "command-palette",
+    "usage-dashboard",
     "control-center"
   ],
+  "projectFiles": {
+    "searchRoots": [
+      "~/Desktop",
+      "~/Documents",
+      "~/Desktop/Antigravity-Plugins"
+    ],
+    "projectPathMap": {}
+  },
+  "calendarSync": {
+    "port": 37821,
+    "calendarName": "Mavity Reminders",
+    "syncIntervalMinutes": 15,
+    "watchMarkdownFiles": [],
+    "icloud": {
+      "enabled": false,
+      "appleId": "",
+      "appPassword": "",
+      "calendarUrl": ""
+    }
+  },
   "units": {
     "sidebar-tree": {
       "enabled": true,
@@ -57,6 +82,29 @@
     },
     "chat-exporter": {
       "enabled": true
+    },
+    "reading-enhancer": {
+      "enabled": true,
+      "storageKey": "mavity:reading-enhancer:state"
+    },
+    "calendar-sync": {
+      "enabled": true,
+      "storageKey": "mavity:calendar-sync:items",
+      "bridgeUrl": "http://127.0.0.1:37821",
+      "autoSync": true
+    },
+    "project-files": {
+      "enabled": true,
+      "bridgeUrl": "http://127.0.0.1:37821",
+      "showFloatingButton": true
+    },
+    "command-palette": {
+      "enabled": true,
+      "bridgeUrl": "http://127.0.0.1:37821"
+    },
+    "usage-dashboard": {
+      "enabled": true,
+      "storageKey": "mavity:usage-dashboard:stats"
     },
     "control-center": {
       "enabled": true

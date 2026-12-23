@@ -1,0 +1,20 @@
+{
+  "calendarSync": {
+    "watchMarkdownFiles": [
+      "~/Desktop/MyWorkspace/todos.md"
+    ],
+    "icloud": {
+      "enabled": false,
+      "appleId": "your-apple-id@icloud.com",
+      "appPassword": "xxxx-xxxx-xxxx-xxxx",
+      "calendarUrl": ""
+    }
+  },
+  "projectFiles": {
+    "searchRoots": [
+      "~/Desktop",
+      "~/Documents"
+    ],
+    "projectPathMap": {}
+  }
+}

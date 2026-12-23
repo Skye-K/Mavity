@@ -5,6 +5,8 @@ const { MESSAGES } = require('./i18n.js');
 
 const DEFAULT_CONFIG = {
   storageKey: 'mavity:theme-studio:state',
+  bridgeUrl: 'http://127.0.0.1:37821',
+  syncThirdPartyPlugins: true,
   defaultTheme: 'native',
   defaultWallpaper: 'none',
   defaultCustomWallpaper: '',
@@ -213,6 +215,23 @@ function mount(ctx) {
         declarations.push(k + ': ' + v + ' !important;');
       }
 
+      // Unify common third-party Antigravity plugin CSS tokens in main DOM
+      if (cfg.syncThirdPartyPlugins !== false) {
+        declarations.push('--ag-pt-bg-card: ' + (theme.vars['--card'] || 'var(--card)') + ' !important;');
+        declarations.push('--ag-pt-bg-elev: ' + (theme.vars['--onyx-raised'] || 'var(--card)') + ' !important;');
+        declarations.push('--ag-pt-bg-input: ' + (theme.vars['--onyx-raised'] || 'var(--card)') + ' !important;');
+        declarations.push('--ag-pt-border: ' + (theme.vars['--border'] || 'var(--border)') + ' !important;');
+        declarations.push('--ag-pt-border-strong: ' + (theme.vars['--card-border'] || 'var(--card-border)') + ' !important;');
+        declarations.push('--ag-pt-text-1: ' + (theme.vars['--foreground'] || 'var(--foreground)') + ' !important;');
+        declarations.push('--ag-pt-text-2: ' + (theme.vars['--secondary-foreground'] || 'var(--secondary-foreground)') + ' !important;');
+        declarations.push('--ag-pt-text-3: ' + (theme.vars['--muted-foreground'] || 'var(--muted-foreground)') + ' !important;');
+        declarations.push('--ag-hs-surface: ' + (theme.vars['--card'] || 'var(--card)') + ' !important;');
+        declarations.push('--t-accent: ' + (theme.vars['--primary'] || 'var(--primary)') + ' !important;');
+        declarations.push('--t-text: ' + (theme.vars['--foreground'] || 'var(--foreground)') + ' !important;');
+        declarations.push('--t-badge-bg: color-mix(in srgb, ' + (theme.vars['--primary'] || '#2f75c3') + ' 14%, transparent) !important;');
+        declarations.push('--t-cap-bg: ' + (theme.vars['--muted'] || 'var(--muted)') + ' !important;');
+      }
+
       if (hasWallpaper && theme.surfaceRgb) {
         declarations.push('--background: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
         declarations.push('--content: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
@@ -244,6 +263,23 @@ function mount(ctx) {
       setDynamicCss('html[data-mavity-theme-active] {\n  ' + declarations.join('\n  ') + '\n}');
     } else {
       setDynamicCss('');
+    }
+
+    // Sync active theme to cross-origin plugin:// iframes via local Mavity CDP bridge
+    if (cfg.syncThirdPartyPlugins !== false && cfg.bridgeUrl) {
+      const iframeCss = theme.vars
+        ? ':root, html, body {\n  ' + declarations.join('\n  ') + '\n}\nhtml, body {\n  background-color: var(--background) !important;\n  color: var(--foreground) !important;\n}'
+        : '';
+      fetch(cfg.bridgeUrl + '/api/theme/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          active: Boolean(theme.vars),
+          themeId: theme.id,
+          mode: theme.mode,
+          cssText: iframeCss
+        })
+      }).catch(() => {});
     }
   }
 
@@ -343,6 +379,11 @@ function mount(ctx) {
   }
   document.addEventListener('mouseover', onPointerOver, true);
 
+  function sliderPct(val, min, max) {
+    const p = ((Number(val) - min) / (max - min)) * 100;
+    return Math.max(0, Math.min(100, p)).toFixed(1) + '%';
+  }
+
   function renderPanel() {
     const themeCardsHtml = THEMES.map((theme) => {
       const selected = st.themeId === theme.id ? ' mavity-selected' : '';
@@ -410,17 +451,17 @@ function mount(ctx) {
         '<div class="mavity-tp-section-label">' + t('sectionAppearance') + '</div>' +
         '<div class="mavity-tp-slider-row">' +
           '<span>' + t('glassOpacity') + '</span>' +
-          '<input type="range" min="0.45" max="0.96" step="0.01" data-slider="glassOpacity" value="' + st.glassOpacity + '" />' +
+          '<input type="range" class="mavity-slider" min="0.45" max="0.96" step="0.01" data-slider="glassOpacity" value="' + st.glassOpacity + '" style="--mavity-pct:' + sliderPct(st.glassOpacity, 0.45, 0.96) + '" />' +
           '<span class="mavity-tp-slider-val" data-val="glassOpacity">' + Math.round(st.glassOpacity * 100) + '%</span>' +
         '</div>' +
         '<div class="mavity-tp-slider-row">' +
           '<span>' + t('wallpaperBlur') + '</span>' +
-          '<input type="range" min="0" max="24" step="1" data-slider="blurPx" value="' + st.blurPx + '" />' +
+          '<input type="range" class="mavity-slider" min="0" max="24" step="1" data-slider="blurPx" value="' + st.blurPx + '" style="--mavity-pct:' + sliderPct(st.blurPx, 0, 24) + '" />' +
           '<span class="mavity-tp-slider-val" data-val="blurPx">' + st.blurPx + 'px</span>' +
         '</div>' +
         '<div class="mavity-tp-slider-row">' +
           '<span>' + t('scrimOpacity') + '</span>' +
-          '<input type="range" min="0" max="0.65" step="0.02" data-slider="scrimOpacity" value="' + st.scrimOpacity + '" />' +
+          '<input type="range" class="mavity-slider" min="0" max="0.65" step="0.02" data-slider="scrimOpacity" value="' + st.scrimOpacity + '" style="--mavity-pct:' + sliderPct(st.scrimOpacity, 0, 0.65) + '" />' +
           '<span class="mavity-tp-slider-val" data-val="scrimOpacity">' + Math.round(st.scrimOpacity * 100) + '%</span>' +
         '</div>' +
       '</div>' +
@@ -509,6 +550,9 @@ function mount(ctx) {
     if (!slider) return;
     const val = parseFloat(ev.target.value);
     if (!Number.isFinite(val)) return;
+    const min = parseFloat(ev.target.min);
+    const max = parseFloat(ev.target.max);
+    ev.target.style.setProperty('--mavity-pct', sliderPct(val, min, max));
     st[slider] = val;
     const valEl = panel.querySelector('[data-val="' + slider + '"]');
     if (valEl) {

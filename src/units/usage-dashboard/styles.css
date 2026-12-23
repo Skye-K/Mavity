@@ -1,0 +1,296 @@
+/* Mavity Unit: usage-dashboard
+ * GitHub-style contribution heatmap & personal productivity dashboard.
+ * 100% theme-adaptive using Antigravity + theme-studio CSS variables.
+ */
+
+#mavity-stats-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 46px;
+  width: 396px;
+  max-height: min(84vh, 680px);
+  overflow-y: auto;
+  z-index: 2147483645;
+  display: none;
+  flex-direction: column;
+  border-radius: 14px;
+  padding: 14px;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--foreground, #0a0a0c);
+  background: var(--background, var(--glass, #ffffff));
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.09)));
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(18px);
+}
+
+#mavity-stats-panel.mavity-panel-open {
+  display: flex;
+}
+
+#mavity-stats-panel * {
+  box-sizing: border-box;
+}
+
+.mavity-ud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+}
+
+.mavity-ud-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-ud-close {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mavity-ud-close:hover {
+  background: var(--secondary, rgba(10, 10, 12, 0.06));
+  color: var(--foreground, #0a0a0c);
+}
+
+/* KPI Grid */
+.mavity-ud-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.mavity-ud-kpi {
+  padding: 9px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  background: var(--muted, rgba(10, 10, 12, 0.03));
+  text-align: center;
+}
+
+.mavity-ud-kpi-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--primary, #2f75c3);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.mavity-ud-kpi-lbl {
+  font-size: 10px;
+  color: var(--muted-foreground, #71717a);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mavity-ud-section {
+  margin-bottom: 14px;
+}
+
+.mavity-ud-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+}
+
+.mavity-ud-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #71717a);
+}
+
+/* GitHub-style Heatmap */
+.mavity-ud-heatmap-box {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  background: var(--muted, rgba(10, 10, 12, 0.025));
+}
+
+.mavity-ud-heatmap {
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+  justify-content: space-between;
+}
+
+.mavity-ud-cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-width: 11px;
+  max-width: 16px;
+  border-radius: 3px;
+  background: var(--secondary, rgba(10, 10, 12, 0.07));
+  transition: transform 0.1s ease;
+}
+
+.mavity-ud-cell:hover {
+  transform: scale(1.25);
+}
+
+.mavity-ud-cell[data-lvl="1"] {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 26%, var(--muted, rgba(10, 10, 12, 0.05)));
+}
+
+.mavity-ud-cell[data-lvl="2"] {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 50%, var(--muted, rgba(10, 10, 12, 0.05)));
+}
+
+.mavity-ud-cell[data-lvl="3"] {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 76%, var(--muted, rgba(10, 10, 12, 0.05)));
+}
+
+.mavity-ud-cell[data-lvl="4"] {
+  background: var(--primary, #2f75c3);
+}
+
+.mavity-ud-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 7px;
+  font-size: 10px;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-ud-legend .mavity-ud-cell {
+  width: 10px;
+  min-width: 10px;
+  height: 10px;
+}
+
+/* 7-day Mini Bar Chart */
+.mavity-ud-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  align-items: end;
+  height: 64px;
+  padding: 8px 10px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  background: var(--muted, rgba(10, 10, 12, 0.025));
+}
+
+.mavity-ud-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.mavity-ud-bar {
+  width: 100%;
+  max-width: 24px;
+  min-height: 3px;
+  border-radius: 4px 4px 2px 2px;
+  background: color-mix(in srgb, var(--primary, #2f75c3) 78%, transparent);
+  transition: height 0.2s ease;
+}
+
+.mavity-ud-bar-day {
+  font-size: 9.5px;
+  color: var(--muted-foreground, #71717a);
+}
+
+/* Project Distribution Bars */
+.mavity-ud-proj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mavity-ud-proj-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mavity-ud-proj-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-ud-proj-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.mavity-ud-proj-meta {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #71717a);
+  font-variant-numeric: tabular-nums;
+}
+
+.mavity-ud-proj-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--secondary, rgba(10, 10, 12, 0.08));
+  overflow: hidden;
+}
+
+.mavity-ud-proj-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary, #2f75c3);
+}
+
+.mavity-ud-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  font-size: 10.5px;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-ud-btn {
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.1)));
+  background: var(--muted, rgba(10, 10, 12, 0.04));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mavity-ud-btn:hover {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+  color: var(--primary, #2f75c3);
+}

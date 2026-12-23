@@ -1,4 +1,7 @@
 node_modules/
+data/
+config.local.json
+.env
 npm-debug.log*
 .DS_Store
 Thumbs.db

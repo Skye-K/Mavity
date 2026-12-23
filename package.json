@@ -7,7 +7,9 @@
     "start": "node scripts/launch.js",
     "dev": "node scripts/launch.js --watch",
     "inspect": "node scripts/inspect-dom.js",
-    "wallpaper": "node scripts/set-wallpaper.js"
+    "wallpaper": "node scripts/set-wallpaper.js",
+    "bridge": "node scripts/calendar-sync-server.js",
+    "calendar-sync": "node scripts/calendar-sync-server.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

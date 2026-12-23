@@ -28,25 +28,30 @@ Mavity/
 
 ## 快速开始
 
-1. 确保 Antigravity 已开启远程调试端口启动：
-   ```powershell
-   Antigravity.exe --remote-debugging-port=9222 --remote-allow-origins=*
-   ```
-2. 安装依赖：
+### 方式一：普通用户一键无感使用（推荐，无需命令行）
+
+1. 首次使用双击 **`install-mavity.bat`**（Windows）：
+   - 自动在桌面创建带原生图标的 **`Antigravity (Mavity)`** 快捷方式（内置 `--remote-debugging-port=9222`）；
+   - 自动注册后台静默守护进程，开机后无黑框静默常驻；
+   - 以后直接点桌面 **`Antigravity (Mavity)`** 图标，打开页面即自动生效，且不受 Antigravity 自动更新影响。
+   - 如需卸载，双击 **`uninstall-mavity.bat`** 即可一键清理。
+2. 也可以直接双击 **`start-mavity.vbs`**（Windows 静默无黑框启动）或 **`start-mavity.command`**（macOS 一键启动）。
+
+### 方式二：开发者命令行启动
+
+1. 安装依赖：
    ```powershell
    npm install
    ```
-3. 启动 Mavity 并挂载到 Antigravity 主窗口：
+2. 以调试端口启动 Antigravity 并挂载 Mavity：
    ```powershell
-   # 常驻运行（支持 Antigravity 重启后自动重连）
-   npm start
-
-   # 开发模式（修改 units 或 config.json 自动热重载）
-   npm run dev
-
-   # 单次注入后退出
-   node scripts/launch.js --once
+   Antigravity.exe --remote-debugging-port=9222 --remote-allow-origins=*
+   npm start        # 常驻运行（含自动重连 + 本地桥接服务）
+   npm run dev      # 开发热重载模式
    ```
+
+> 个人配置（如监听的本地待办 Markdown、iCloud 凭据、自定义项目路径）请放在 `config.local.json`（参考 [config.local.example.json](config.local.example.json)），该文件已自动被 `.gitignore` 忽略。
+> 欢迎开发者参考 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [src/units/_template/](src/units/_template/) 贡献新功能单元！
 
 ## 内置单元
 
@@ -54,6 +59,11 @@ Mavity/
 - **`theme-studio`**：提供一键切换配色主题与自定义壁纸（内置渐变壁纸、自动检测对话中生成的图片、CLI 命令行壁纸设置、本地图片上传、自定义 URL，以及面板不透明度、壁纸模糊度与护眼遮罩实时调节）。详情见 [src/units/theme-studio/README.md](src/units/theme-studio/README.md)。
 - **`chat-outline`**：聊天区右侧悬浮可收起的长对话目录大纲，支持每轮提问快速滚动定位、高亮提示与单轮书签收藏。详情见 [src/units/chat-outline/README.md](src/units/chat-outline/README.md)。
 - **`chat-exporter`**：一键将当前对话导出为干净的 Markdown（`.md`）、复制到剪贴板，或离线渲染为高清分享长图（`.png`），自动跳过工具调用噪点。详情见 [src/units/chat-exporter/README.md](src/units/chat-exporter/README.md)。
+- **`reading-enhancer`**：对话区宽度滑块（专注 / 默认 / 宽屏 / 铺满）、自定义正文字体（内置霞鹜文楷、思源宋体、思源黑体、等宽及本地任意字体）与字号行距调节、长代码块自动折叠与工具日志精简。详情见 [src/units/reading-enhancer/README.md](src/units/reading-enhancer/README.md)。
+- **`calendar-sync`**：自动扫描当前对话中的待办与时间提示（或手动添加），支持一键导出 Apple 日历（`VEVENT`）/ 提醒事项（`VTODO`）`.ics` 文件，以及通过本地桥接服务提供 iPhone 实时日历订阅源与 iCloud CalDAV 定时/实时推送。详情见 [src/units/calendar-sync/README.md](src/units/calendar-sync/README.md)。
+- **`project-files`**：自动识别当前对话所属的本地项目文件夹，右下角一键展开抽屉浏览目录（新生成文件按修改时间置顶），点击即以 Antigravity 原生标签页打开，悬停支持系统程序打开与资源管理器定位。详情见 [src/units/project-files/README.md](src/units/project-files/README.md)。
+- **`command-palette`**：全局 `Ctrl+K`（macOS `Cmd+K`）极客命令面板，纯键盘模糊搜索并执行指令、切换对话、打开当前项目文件、切换主题或启停任意功能单元。详情见 [src/units/command-palette/README.md](src/units/command-palette/README.md)。
+- **`usage-dashboard`**：个人效率与对话统计看板，内置 GitHub 风格 12 周贡献热力图、近 7 天趋势柱图、项目活跃分布、专注时长与产出字数统计，支持一键导出 PNG 统计卡片。详情见 [src/units/usage-dashboard/README.md](src/units/usage-dashboard/README.md)。
 - **`control-center`**：点击右下角 `Mavity` 胶囊即可唤起统一可视化控制中心，图形化开关各功能单元、实时调整侧边栏排序与切换语言。详情见 [src/units/control-center/README.md](src/units/control-center/README.md)。
 
 ## 控制台 API

@@ -5,17 +5,11 @@ const path = require('path');
 const { CDPClient } = require('../src/core/cdp-client');
 const { UnitLoader } = require('../src/core/unit-loader');
 const { Injector } = require('../src/core/injector');
+const { startLocalBridge } = require('../src/core/local-bridge');
+const { loadConfig, BASE_CONFIG_PATH, LOCAL_CONFIG_PATH } = require('../src/core/config-loader');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const CONFIG_PATH = path.join(ROOT_DIR, 'config.json');
 const UNITS_DIR = path.join(ROOT_DIR, 'src', 'units');
-
-function loadConfig() {
-  if (!fs.existsSync(CONFIG_PATH)) {
-    throw new Error(`Missing config.json at ${CONFIG_PATH}`);
-  }
-  return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-}
 
 function parseArgs(argv) {
   const args = {
@@ -52,9 +46,14 @@ async function run() {
 
   let client = null;
   let injector = null;
+  let bridge = null;
   let shuttingDown = false;
   let reconnectTimer = null;
   let watchers = [];
+
+  if (!args.once) {
+    bridge = startLocalBridge(config);
+  }
 
   async function mountAll() {
     config = loadConfig();
@@ -140,8 +139,11 @@ async function run() {
       const wUnits = fs.watch(UNITS_DIR, { recursive: true }, (_ev, filename) => {
         if (filename) triggerReload(filename);
       });
-      const wConfig = fs.watch(CONFIG_PATH, () => triggerReload('config.json'));
+      const wConfig = fs.watch(BASE_CONFIG_PATH, () => triggerReload('config.json'));
       watchers.push(wUnits, wConfig);
+      if (fs.existsSync(LOCAL_CONFIG_PATH)) {
+        watchers.push(fs.watch(LOCAL_CONFIG_PATH, () => triggerReload('config.local.json')));
+      }
       console.log('[Mavity] Watch mode enabled (auto hot-reload on unit/config changes).');
     } catch (err) {
       console.warn(`[Mavity] File watcher unavailable: ${err.message}`);
@@ -153,6 +155,7 @@ async function run() {
     shuttingDown = true;
     clearTimeout(reconnectTimer);
     watchers.forEach((w) => { try { w.close(); } catch (_) {} });
+    if (bridge) bridge.close();
     if (client) client.close();
     console.log('\n[Mavity] Disconnected.');
     process.exit(0);

@@ -1,0 +1,626 @@
+'use strict';
+
+/**
+ * Unified Mavity Local Bridge Server (zero external dependencies)
+ *
+ * Powers both:
+ * 1. Calendar & Reminders Sync (`/api/status`, `/api/reminders`, `/mavity.ics`, `/mavity-reminders.ics`)
+ * 2. Project Files Explorer (`/api/files/list`, `/api/files/read`, `/api/files/open`, `/api/files/reveal`)
+ */
+
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const os = require('os');
+const { spawn } = require('child_process');
+const { httpGetJson } = require('./cdp-client');
+const { syncItemsToICloud, discoverICloudCalendars } = require('./icloud-caldav');
+const { buildIcs } = require('../units/calendar-sync/ics');
+const { parseMarkdownReminders } = require('../units/calendar-sync/markdown-parser');
+
+let WSImpl;
+try { WSImpl = require('ws'); } catch (_) { WSImpl = globalThis.WebSocket; }
+
+const ROOT_DIR = path.resolve(__dirname, '..', '..');
+const DATA_DIR = path.join(ROOT_DIR, 'data');
+const REMINDERS_FILE = path.join(DATA_DIR, 'reminders.json');
+const WATCHED_MD_FILE = path.join(DATA_DIR, 'watched-markdown.json');
+const PATH_MAP_FILE = path.join(DATA_DIR, 'project-paths.json');
+
+const IGNORED_NAMES = new Set(['node_modules', '.git', '.DS_Store', 'Thumbs.db', '$RECYCLE.BIN']);
+
+const IMAGE_MIMES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.bmp': 'image/bmp'
+};
+
+function getLanIp() {
+  const ifaces = os.networkInterfaces();
+  for (const list of Object.values(ifaces)) {
+    for (const info of list || []) {
+      if (info.family === 'IPv4' && !info.internal) return info.address;
+    }
+  }
+  return '127.0.0.1';
+}
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeJsonSafe(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+}
+
+function expandHome(p) {
+  if (!p) return '';
+  if (p.startsWith('~')) return path.join(os.homedir(), p.slice(1));
+  return p;
+}
+
+function getDefaultSearchRoots(config) {
+  const home = os.homedir();
+  const defaults = [
+    path.join(home, 'Desktop'),
+    path.join(home, 'Documents'),
+    path.join(home, 'Desktop', 'Antigravity-Plugins'),
+    path.join(home, 'Projects'),
+    home
+  ];
+  const configured = Array.isArray(config.projectFiles?.searchRoots)
+    ? config.projectFiles.searchRoots.map(expandHome)
+    : [];
+  return Array.from(new Set([...configured, ...defaults])).filter((d) => {
+    try { return fs.existsSync(d) && fs.statSync(d).isDirectory(); } catch (_) { return false; }
+  });
+}
+
+function normalizeDisplayPath(p) {
+  if (!p) return p;
+  return String(p).replace(/^([a-z]):/, (_, d) => d.toUpperCase() + ':');
+}
+
+function resolveProjectFolder(projectName, hintUri, config) {
+  if (!projectName) return null;
+
+  // 1. Check saved user overrides
+  const savedMap = readJsonSafe(PATH_MAP_FILE, {});
+  if (savedMap[projectName] && fs.existsSync(savedMap[projectName])) {
+    return savedMap[projectName];
+  }
+
+  // 2. Check config.json static map
+  const cfgMap = (config.projectFiles && config.projectFiles.projectPathMap) || {};
+  if (cfgMap[projectName] && fs.existsSync(expandHome(cfgMap[projectName]))) {
+    return expandHome(cfgMap[projectName]);
+  }
+
+  // 3. Extract from chat file:/// URI hint if present
+  if (hintUri) {
+    try {
+      let decoded = decodeURIComponent(hintUri).replace(/^file:\/+/i, '');
+      if (process.platform === 'win32' && /^[a-zA-Z]:/.test(decoded)) {
+        decoded = decoded.replace(/\//g, '\\');
+      } else if (process.platform !== 'win32' && !decoded.startsWith('/')) {
+        decoded = '/' + decoded;
+      }
+      const parts = decoded.split(path.sep);
+      const idx = parts.lastIndexOf(projectName);
+      if (idx !== -1) {
+        const candidate = normalizeDisplayPath(parts.slice(0, idx + 1).join(path.sep));
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+          return candidate;
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 4. Search configured + default roots (depth 1 and depth 2)
+  const roots = getDefaultSearchRoots(config);
+  for (const root of roots) {
+    const direct = path.join(root, projectName);
+    try {
+      if (fs.existsSync(direct) && fs.statSync(direct).isDirectory()) return direct;
+    } catch (_) {}
+  }
+
+  for (const root of roots.slice(0, 3)) {
+    try {
+      const subdirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !IGNORED_NAMES.has(d.name));
+      for (const sub of subdirs) {
+        const nested = path.join(root, sub.name, projectName);
+        if (fs.existsSync(nested) && fs.statSync(nested).isDirectory()) return nested;
+      }
+    } catch (_) {}
+  }
+
+  return null;
+}
+
+function listDirectory(dirPath) {
+  const dirents = fs.readdirSync(dirPath, { withFileTypes: true });
+  const entries = [];
+  for (const d of dirents) {
+    if (IGNORED_NAMES.has(d.name)) continue;
+    const fullPath = path.join(dirPath, d.name);
+    let stat;
+    try {
+      stat = fs.statSync(fullPath);
+    } catch (_) {
+      continue;
+    }
+    const isDir = stat.isDirectory();
+    entries.push({
+      name: d.name,
+      path: fullPath,
+      isDir,
+      size: isDir ? 0 : stat.size,
+      mtimeMs: stat.mtimeMs,
+      ext: isDir ? '' : path.extname(d.name).toLowerCase()
+    });
+  }
+
+  // Folders first (alphabetical), then files sorted by newest modified first
+  entries.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    if (a.isDir) return a.name.localeCompare(b.name, 'zh-CN', { numeric: true });
+    return b.mtimeMs - a.mtimeMs;
+  });
+
+  return entries.slice(0, 300);
+}
+
+function openWithOs(targetPath, revealOnly = false) {
+  if (process.platform === 'win32') {
+    if (revealOnly) {
+      spawn('explorer.exe', ['/select,', targetPath], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('cmd.exe', ['/c', 'start', '', targetPath], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } else if (process.platform === 'darwin') {
+    const args = revealOnly ? ['-R', targetPath] : [targetPath];
+    spawn('open', args, { detached: true, stdio: 'ignore' }).unref();
+  } else {
+    const p = revealOnly ? path.dirname(targetPath) : targetPath;
+    spawn('xdg-open', [p], { detached: true, stdio: 'ignore' }).unref();
+  }
+}
+
+async function syncAllToICloud(syncCfg, items) {
+  const ic = syncCfg.icloud;
+  if (!ic || !ic.enabled || !ic.appleId || !ic.appPassword) return { skipped: true };
+  try {
+    const res = await syncItemsToICloud(ic, items, syncCfg.calendarName);
+    if (res && res.discoveredEventUrl && !ic.calendarUrl) {
+      ic.calendarUrl = res.discoveredEventUrl;
+    }
+    if (res && res.discoveredTodoUrl && !ic.remindersUrl) {
+      ic.remindersUrl = res.discoveredTodoUrl;
+    }
+    console.log(`[Mavity:icloud] Synced ${res.okCount} item(s) to iCloud (${res.errCount} failed).`);
+    return res;
+  } catch (err) {
+    console.warn(`[Mavity:icloud] Sync error: ${err.message}`);
+    return { ok: false, error: err.message };
+  }
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      try { resolve(JSON.parse(raw || '{}')); } catch (err) { reject(err); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function evalOnTargetWs(wsUrl, expression, timeoutMs = 4000) {
+  if (!WSImpl || !wsUrl) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { ws.close(); } catch (_) {}
+      resolve(ok);
+    };
+    const ws = new WSImpl(wsUrl);
+    const timer = setTimeout(() => finish(false), timeoutMs);
+
+    const onOpen = () => {
+      try {
+        ws.send(JSON.stringify({
+          id: 1,
+          method: 'Runtime.evaluate',
+          params: { expression, returnByValue: true }
+        }));
+      } catch (_) {
+        finish(false);
+      }
+    };
+    const onMessage = () => finish(true);
+    const onError = () => finish(false);
+
+    if (typeof ws.on === 'function') {
+      ws.on('open', onOpen);
+      ws.on('message', onMessage);
+      ws.on('error', onError);
+    } else {
+      ws.addEventListener('open', onOpen);
+      ws.addEventListener('message', onMessage);
+      ws.addEventListener('error', onError);
+    }
+  });
+}
+
+async function syncThemeToPluginIframes(cdpConfig, themePayload) {
+  const host = (cdpConfig && cdpConfig.host) || '127.0.0.1';
+  const port = (cdpConfig && cdpConfig.port) || 9222;
+  let targets;
+  try {
+    targets = await httpGetJson(`http://${host}:${port}/json/list`, 2000);
+  } catch (_) {
+    return { synced: 0 };
+  }
+  if (!Array.isArray(targets)) return { synced: 0 };
+
+  const pluginFrames = targets.filter((t) =>
+    t &&
+    t.type === 'iframe' &&
+    t.webSocketDebuggerUrl &&
+    (String(t.url || '').startsWith('plugin://') || String(t.url || '').includes('mcp-app'))
+  );
+
+  if (pluginFrames.length === 0) return { synced: 0 };
+
+  const cssJson = JSON.stringify(themePayload && themePayload.active ? (themePayload.cssText || '') : '');
+  const expr = `
+    (function applyMavityPluginTheme() {
+      const css = ${cssJson};
+      const existing = document.querySelectorAll('style[data-mavity-plugin-theme="true"]');
+      existing.forEach((el) => el.remove());
+      if (!css) return 'cleared';
+      const style = document.createElement('style');
+      style.setAttribute('data-mavity-plugin-theme', 'true');
+      style.textContent = css;
+      (document.head || document.documentElement).appendChild(style);
+      return 'applied';
+    })();
+  `;
+
+  let synced = 0;
+  for (const frame of pluginFrames) {
+    const ok = await evalOnTargetWs(frame.webSocketDebuggerUrl, expr);
+    if (ok) synced++;
+  }
+  return { synced, total: pluginFrames.length };
+}
+
+function startLocalBridge(config = {}) {
+  const syncCfg = Object.assign(
+    { port: 37821, calendarName: 'Mavity Reminders', syncIntervalMinutes: 15, icloud: { enabled: false } },
+    config.calendarSync || {}
+  );
+  const port = syncCfg.port || 37821;
+  const lanIp = getLanIp();
+  const feedUrl = `http://${lanIp}:${port}/mavity.ics`;
+  const todoFeedUrl = `http://${lanIp}:${port}/mavity-reminders.ics`;
+
+  let manualReminders = readJsonSafe(REMINDERS_FILE, []);
+  if (!Array.isArray(manualReminders)) manualReminders = [];
+
+  let watchedFiles = Array.from(new Set([
+    ...((Array.isArray(syncCfg.watchMarkdownFiles) ? syncCfg.watchMarkdownFiles : []).map(expandHome)),
+    ...((Array.isArray(readJsonSafe(WATCHED_MD_FILE, [])) ? readJsonSafe(WATCHED_MD_FILE, []) : []).map(expandHome))
+  ])).filter(Boolean);
+
+  let markdownReminders = [];
+  const fileWatchers = new Map();
+  let mdDebounce = null;
+  let activeThemePayload = null;
+
+  function getAllActiveAndDoneReminders() {
+    // Merge markdown-sourced reminders + manual UI reminders (one-way: MD -> iOS)
+    return [...markdownReminders, ...manualReminders];
+  }
+
+  function reloadWatchedMarkdown(pushToICloud = false) {
+    const parsedAll = [];
+    for (const filePath of watchedFiles) {
+      try {
+        if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) continue;
+        const content = fs.readFileSync(filePath, 'utf8');
+        const items = parseMarkdownReminders(content, filePath);
+        parsedAll.push(...items);
+      } catch (err) {
+        console.warn(`[Mavity:bridge] Failed reading watched markdown "${filePath}": ${err.message}`);
+      }
+    }
+    markdownReminders = parsedAll;
+    const activeCount = markdownReminders.filter((i) => !i.done).length;
+    if (watchedFiles.length > 0) {
+      console.log(`[Mavity:bridge] Parsed ${activeCount} active (${markdownReminders.length} total) reminder(s) from ${watchedFiles.length} Markdown file(s).`);
+    }
+    if (pushToICloud && syncCfg.icloud && syncCfg.icloud.enabled) {
+      syncAllToICloud(syncCfg, getAllActiveAndDoneReminders()).catch(() => {});
+    }
+  }
+
+  function refreshMarkdownWatchers() {
+    for (const [fp, w] of fileWatchers.entries()) {
+      if (!watchedFiles.includes(fp)) {
+        try { w.close(); } catch (_) {}
+        fileWatchers.delete(fp);
+      }
+    }
+    for (const fp of watchedFiles) {
+      if (fileWatchers.has(fp)) continue;
+      if (!fs.existsSync(fp)) continue;
+      try {
+        // Watch parent dir so atomic editor saves (rename/replace) are always caught
+        const dir = path.dirname(fp);
+        const base = path.basename(fp).toLowerCase();
+        const watcher = fs.watch(dir, (_ev, filename) => {
+          if (filename && filename.toLowerCase() !== base) return;
+          clearTimeout(mdDebounce);
+          mdDebounce = setTimeout(() => {
+            reloadWatchedMarkdown(true);
+          }, 400);
+        });
+        fileWatchers.set(fp, watcher);
+      } catch (err) {
+        console.warn(`[Mavity:bridge] Watch unavailable for "${fp}": ${err.message}`);
+      }
+    }
+  }
+
+  reloadWatchedMarkdown(false);
+  refreshMarkdownWatchers();
+
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      return res.end();
+    }
+
+    const parsedUrl = new URL(req.url || '/', `http://127.0.0.1:${port}`);
+    const pathname = parsedUrl.pathname;
+
+    try {
+      // --- Third-Party Plugin Theme Sync Endpoint ---
+      if (req.method === 'POST' && pathname === '/api/theme/sync') {
+        const body = await readJsonBody(req);
+        activeThemePayload = {
+          active: Boolean(body.active),
+          themeId: body.themeId || 'native',
+          mode: body.mode || 'auto',
+          cssText: String(body.cssText || '')
+        };
+        const result = await syncThemeToPluginIframes(config.cdp, activeThemePayload);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, ...result }));
+      }
+
+      // --- Calendar Sync Endpoints ---
+      if (req.method === 'GET' && pathname === '/api/status') {
+        const allItems = getAllActiveAndDoneReminders();
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          ok: true,
+          count: allItems.filter((i) => !i.done).length,
+          totalCount: allItems.length,
+          markdownItems: markdownReminders,
+          watchedFiles,
+          feedUrl,
+          todoFeedUrl,
+          icloudEnabled: Boolean(syncCfg.icloud && syncCfg.icloud.enabled)
+        }));
+      }
+
+      if (req.method === 'GET' && pathname === '/mavity.ics') {
+        const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
+        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(buildIcs(allItems, 'vevent', syncCfg.calendarName));
+      }
+
+      if (req.method === 'GET' && pathname === '/mavity-reminders.ics') {
+        const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
+        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(buildIcs(allItems, 'vtodo', syncCfg.calendarName));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/reminders') {
+        const body = await readJsonBody(req);
+        if (!Array.isArray(body.items)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'items array required' }));
+        }
+        manualReminders = body.items;
+        writeJsonSafe(REMINDERS_FILE, manualReminders);
+        if (syncCfg.icloud && syncCfg.icloud.enabled) {
+          syncAllToICloud(syncCfg, getAllActiveAndDoneReminders()).catch(() => {});
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          ok: true,
+          count: getAllActiveAndDoneReminders().filter((i) => !i.done).length,
+          markdownItems: markdownReminders,
+          watchedFiles,
+          feedUrl,
+          todoFeedUrl
+        }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/reminders/icloud-test') {
+        const ic = syncCfg.icloud || {};
+        if (!ic.appleId || !ic.appPassword) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'Please configure calendarSync.icloud.appleId and appPassword in config.json.' }));
+        }
+        const discovered = await discoverICloudCalendars(ic.appleId, ic.appPassword);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, calendars: discovered.calendars }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/reminders/watch') {
+        const body = await readJsonBody(req);
+        const fp = expandHome(String(body.filePath || '').trim());
+        if (!fp || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'Markdown file not found' }));
+        }
+        if (!watchedFiles.includes(fp)) {
+          watchedFiles.push(fp);
+          writeJsonSafe(WATCHED_MD_FILE, watchedFiles);
+          refreshMarkdownWatchers();
+        }
+        reloadWatchedMarkdown(true);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, watchedFiles, markdownItems: markdownReminders }));
+      }
+
+      // --- Project Files Explorer Endpoints ---
+      if (req.method === 'GET' && pathname === '/api/files/list') {
+        const project = parsedUrl.searchParams.get('project') || '';
+        const dirParam = parsedUrl.searchParams.get('dir') || '';
+        const hintUri = parsedUrl.searchParams.get('hintUri') || '';
+
+        const rootPath = resolveProjectFolder(project, hintUri, config);
+        const currentPath = dirParam && fs.existsSync(dirParam) ? dirParam : rootPath;
+
+        if (!currentPath || !fs.existsSync(currentPath)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, notFound: true, projectName: project }));
+        }
+
+        const entries = listDirectory(currentPath).map((e) => Object.assign({}, e, { path: normalizeDisplayPath(e.path) }));
+        const normRoot = normalizeDisplayPath(rootPath || currentPath);
+        const normCurrent = normalizeDisplayPath(currentPath);
+        const parentPath = rootPath && path.resolve(currentPath) !== path.resolve(rootPath)
+          ? normalizeDisplayPath(path.dirname(currentPath))
+          : null;
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({
+          ok: true,
+          projectName: project || path.basename(currentPath),
+          rootPath: normRoot,
+          currentPath: normCurrent,
+          parentPath,
+          entries
+        }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/files/bind') {
+        const body = await readJsonBody(req);
+        const targetDir = expandHome(String(body.dir || '').trim());
+        if (!body.project || !targetDir || !fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'Invalid folder path' }));
+        }
+        const savedMap = readJsonSafe(PATH_MAP_FILE, {});
+        savedMap[body.project] = targetDir;
+        writeJsonSafe(PATH_MAP_FILE, savedMap);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: true, dir: targetDir }));
+      }
+
+      if (req.method === 'GET' && pathname === '/api/files/read') {
+        const filePath = parsedUrl.searchParams.get('path') || '';
+        if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'File not found' }));
+        }
+        const ext = path.extname(filePath).toLowerCase();
+        if (IMAGE_MIMES[ext]) {
+          res.writeHead(200, { 'Content-Type': IMAGE_MIMES[ext], 'Cache-Control': 'no-cache' });
+          return fs.createReadStream(filePath).pipe(res);
+        }
+        const fd = fs.openSync(filePath, 'r');
+        const buf = Buffer.alloc(32768);
+        const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
+        fs.closeSync(fd);
+        const text = buf.slice(0, bytesRead).toString('utf8');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, text, truncated: bytesRead === buf.length }));
+      }
+
+      if (req.method === 'POST' && (pathname === '/api/files/open' || pathname === '/api/files/reveal')) {
+        const body = await readJsonBody(req);
+        if (!body.path || !fs.existsSync(body.path)) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, error: 'Path not found' }));
+        }
+        openWithOs(body.path, pathname === '/api/files/reveal');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not Found');
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.log(`[Mavity:bridge] Port ${port} already active (reusing existing bridge).`);
+    } else {
+      console.warn(`[Mavity:bridge] Server error: ${err.message}`);
+    }
+  });
+
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`[Mavity:bridge] Local bridge listening on http://127.0.0.1:${port}`);
+    console.log(`[Mavity:bridge] Calendar feed: ${feedUrl}`);
+  });
+
+  let icloudTimer = null;
+  if (syncCfg.icloud && syncCfg.icloud.enabled && syncCfg.syncIntervalMinutes > 0) {
+    icloudTimer = setInterval(() => {
+      syncAllToICloud(syncCfg, getAllActiveAndDoneReminders()).catch(() => {});
+    }, syncCfg.syncIntervalMinutes * 60 * 1000);
+  }
+
+  // Keep newly opened plugin:// iframes synced with the active Mavity theme
+  const pluginThemeTimer = setInterval(() => {
+    if (activeThemePayload && activeThemePayload.active) {
+      syncThemeToPluginIframes(config.cdp, activeThemePayload).catch(() => {});
+    }
+  }, 5000);
+
+  return {
+    server,
+    port,
+    close() {
+      clearTimeout(mdDebounce);
+      clearInterval(pluginThemeTimer);
+      if (icloudTimer) clearInterval(icloudTimer);
+      for (const w of fileWatchers.values()) { try { w.close(); } catch (_) {} }
+      fileWatchers.clear();
+      try { server.close(); } catch (_) {}
+    }
+  };
+}
+
+module.exports = { startLocalBridge };

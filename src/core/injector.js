@@ -155,36 +155,103 @@ class Injector {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 3px 9px;
+        padding: 4px 10px;
         border-radius: 999px;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        font-size: 11px;
+        font-family: inherit;
+        font-size: 11.5px;
         font-weight: 500;
-        line-height: 1.4;
-        color: rgba(255, 255, 255, 0.82);
-        background: rgba(28, 28, 36, 0.72);
-        border: 1px solid rgba(124, 108, 255, 0.35);
-        backdrop-filter: blur(8px);
+        line-height: 1.3;
+        color: var(--secondary-foreground, #3f3f46);
+        background: var(--glass, var(--card, #ffffff));
+        border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.09)));
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        backdrop-filter: blur(12px);
         cursor: pointer;
         user-select: none;
-        opacity: 0.45;
-        transition: opacity 0.18s ease, transform 0.18s ease;
+        opacity: 0.78;
+        transition: opacity 0.16s ease, transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
         pointer-events: auto;
       }
       #mavity-status-badge:hover {
         opacity: 1;
+        color: var(--foreground, #0a0a0c);
+        border-color: color-mix(in srgb, var(--primary, #2f75c3) 38%, transparent);
         transform: translateY(-1px);
       }
       #mavity-status-badge .mavity-dot {
         width: 6px;
         height: 6px;
         border-radius: 50%;
-        background: #4ade80;
-        box-shadow: 0 0 6px rgba(74, 222, 128, 0.75);
+        background: var(--success, #58983f);
       }
       #mavity-status-badge.mavity-paused .mavity-dot {
-        background: #94a3b8;
-        box-shadow: none;
+        background: var(--muted-foreground, #71717a);
+      }
+      /* Unified theme-aware surface across ALL Mavity panels */
+      #mavity-control-center,
+      #mavity-theme-panel,
+      #mavity-outline-panel,
+      #mavity-exporter-modal,
+      #mavity-reading-panel,
+      #mavity-calendar-panel,
+      #mavity-files-panel,
+      #mavity-stats-panel,
+      #mavity-palette-box {
+        background: var(--background, var(--glass, #ffffff)) !important;
+        color: var(--foreground, #0a0a0c) !important;
+        border-color: color-mix(in srgb, var(--primary, #2f75c3) 18%, var(--border, rgba(10, 10, 12, 0.08))) !important;
+      }
+      #mavity-control-center .mavity-cc-title svg,
+      #mavity-theme-panel .mavity-tp-title svg,
+      #mavity-outline-panel .mavity-ol-title svg,
+      #mavity-exporter-modal .mavity-ex-title svg,
+      #mavity-reading-panel .mavity-re-title svg,
+      #mavity-calendar-panel .mavity-cal-title svg,
+      #mavity-files-panel .mavity-pf-title svg,
+      #mavity-stats-panel .mavity-ud-title svg {
+        color: var(--primary, #2f75c3);
+      }
+      /* Unified Antigravity-native range slider across all Mavity units */
+      input[type="range"].mavity-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 4px;
+        border-radius: 999px;
+        outline: none;
+        cursor: pointer;
+        background: linear-gradient(
+          to right,
+          var(--primary, #2f75c3) 0%,
+          var(--primary, #2f75c3) var(--mavity-pct, 50%),
+          var(--secondary, rgba(10, 10, 12, 0.1)) var(--mavity-pct, 50%),
+          var(--secondary, rgba(10, 10, 12, 0.1)) 100%
+        );
+        transition: background 0.08s ease;
+      }
+      input[type="range"].mavity-slider::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 999px;
+        background: transparent;
+      }
+      input[type="range"].mavity-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        margin-top: -5px;
+        border-radius: 50%;
+        background: var(--onyx-raised, #ffffff);
+        border: 2px solid var(--primary, #2f75c3);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+        transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      }
+      input[type="range"].mavity-slider:hover::-webkit-slider-thumb {
+        transform: scale(1.1);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary, #2f75c3) 16%, transparent), 0 1px 4px rgba(0, 0, 0, 0.18);
+      }
+      input[type="range"].mavity-slider:active::-webkit-slider-thumb {
+        transform: scale(1.15);
+        box-shadow: 0 0 0 5px color-mix(in srgb, var(--primary, #2f75c3) 22%, transparent), 0 1px 4px rgba(0, 0, 0, 0.2);
       }
     \`);
 
@@ -216,7 +283,7 @@ class Injector {
     badge.classList.toggle('mavity-paused', activeCount === 0);
     const label = badge.querySelector('.mavity-label');
     if (label) {
-      label.textContent = activeCount > 0 ? 'Mavity (' + activeCount + ')' : coreT('badgeOff');
+      label.textContent = activeCount > 0 ? 'Mavity' : coreT('badgeOff');
     }
     badge.title = coreT('badgeTitle', RUNTIME_VERSION, activeCount, totalCount);
   }

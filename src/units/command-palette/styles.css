@@ -1,0 +1,154 @@
+/* Mavity Unit: command-palette
+ * Raycast / VS Code style Ctrl+K command palette with native Antigravity theme adaptation.
+ */
+
+#mavity-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: min(14vh, 120px);
+  background: rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(4px);
+}
+
+#mavity-palette-backdrop.mavity-open {
+  display: flex;
+}
+
+#mavity-palette-box {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(68vh, 500px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--foreground, #0a0a0c);
+  background: var(--background, var(--glass, #ffffff));
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.1)));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+}
+
+#mavity-palette-box * {
+  box-sizing: border-box;
+}
+
+.mavity-cp-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+}
+
+.mavity-cp-search-bar svg {
+  color: var(--primary, #2f75c3);
+  flex-shrink: 0;
+}
+
+.mavity-cp-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.mavity-cp-input::placeholder {
+  color: var(--placeholder, var(--muted-foreground, #71717a));
+}
+
+.mavity-cp-kbd {
+  font-size: 10.5px;
+  font-family: inherit;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--muted-foreground, #71717a);
+  background: var(--muted, rgba(10, 10, 12, 0.05));
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+}
+
+.mavity-cp-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.mavity-cp-group {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted-foreground, #71717a);
+  padding: 8px 10px 4px;
+  letter-spacing: 0.25px;
+}
+
+.mavity-cp-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--foreground, #0a0a0c);
+  transition: background 0.1s ease;
+}
+
+.mavity-cp-item svg {
+  color: var(--muted-foreground, #71717a);
+  flex-shrink: 0;
+}
+
+.mavity-cp-item.mavity-selected {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 13%, transparent);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-cp-item.mavity-selected svg {
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-cp-item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-cp-item-sub {
+  font-size: 11px;
+  color: var(--muted-foreground, #71717a);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mavity-cp-empty {
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-cp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+  font-size: 11px;
+  color: var(--muted-foreground, #71717a);
+}

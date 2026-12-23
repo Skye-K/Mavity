@@ -13,9 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { CDPClient } = require('../src/core/cdp-client');
-
-const ROOT_DIR = path.resolve(__dirname, '..');
-const CONFIG_PATH = path.join(ROOT_DIR, 'config.json');
+const { loadConfig } = require('../src/core/config-loader');
 
 const MIME_MAP = {
   '.png': 'image/png',
@@ -82,7 +80,7 @@ async function main() {
     process.exit(1);
   }
 
-  const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+  const config = loadConfig();
   if (opts.port) config.cdp.port = opts.port;
 
   const client = new CDPClient(config.cdp);

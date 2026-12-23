@@ -60,6 +60,10 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-quick-btn" data-quick="theme">' + ctx.icon('palette', { size: 15 }) + '<span>' + t('openTheme') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="outline">' + ctx.icon('list', { size: 15 }) + '<span>' + t('openOutline') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="export">' + ctx.icon('download', { size: 15 }) + '<span>' + t('openExport') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="reading">' + ctx.icon('book-open', { size: 15 }) + '<span>' + t('openReading') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="calendar">' + ctx.icon('calendar', { size: 15 }) + '<span>' + t('openCalendar') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="files">' + ctx.icon('folder-open', { size: 15 }) + '<span>' + t('openFiles') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="stats">' + ctx.icon('bar-chart', { size: 15 }) + '<span>' + t('openStats') + '</span></button>' +
         '</div>' +
       '</div>' +
       '<div class="mavity-cc-section">' +
@@ -136,6 +140,18 @@ function mount(ctx) {
       } else if (action === 'export') {
         if (!window.__MAVITY_EXPORTER__) window.__MAVITY__.enable('chat-exporter');
         if (window.__MAVITY_EXPORTER__) window.__MAVITY_EXPORTER__.open();
+      } else if (action === 'reading') {
+        if (!window.__MAVITY_READING__) window.__MAVITY__.enable('reading-enhancer');
+        if (window.__MAVITY_READING__) window.__MAVITY_READING__.open();
+      } else if (action === 'calendar') {
+        if (!window.__MAVITY_CALENDAR__) window.__MAVITY__.enable('calendar-sync');
+        if (window.__MAVITY_CALENDAR__) window.__MAVITY_CALENDAR__.open();
+      } else if (action === 'files') {
+        if (!window.__MAVITY_FILES__) window.__MAVITY__.enable('project-files');
+        if (window.__MAVITY_FILES__) window.__MAVITY_FILES__.open();
+      } else if (action === 'stats') {
+        if (!window.__MAVITY_STATS__) window.__MAVITY__.enable('usage-dashboard');
+        if (window.__MAVITY_STATS__) window.__MAVITY_STATS__.open();
       }
       return;
     }

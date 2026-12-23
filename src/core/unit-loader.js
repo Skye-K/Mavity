@@ -26,7 +26,7 @@ class UnitLoader {
     const entries = fs.readdirSync(this.unitsDir, { withFileTypes: true });
     return entries
       .filter((ent) => {
-        if (!ent.isDirectory()) return false;
+        if (!ent.isDirectory() || ent.name.startsWith('_')) return false;
         const entryFile = path.join(this.unitsDir, ent.name, 'index.js');
         return fs.existsSync(entryFile);
       })

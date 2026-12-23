@@ -1,12 +1,13 @@
 /* Mavity Unit: control-center
- * Unified visual settings & quick-action hub for all Mavity units.
+ * Adaptive native Antigravity styling using host CSS custom properties.
+ * Seamlessly matches Antigravity Light, Dark, and any active theme-studio palette.
  */
 
 #mavity-control-center {
   position: fixed;
   right: 14px;
-  bottom: 44px;
-  width: 348px;
+  bottom: 46px;
+  width: 344px;
   max-height: min(82vh, 660px);
   overflow-y: auto;
   z-index: 2147483644;
@@ -15,13 +16,13 @@
   border-radius: 14px;
   padding: 14px;
   box-sizing: border-box;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: inherit;
   font-size: 12px;
-  color: #eef0f8;
-  background: rgba(20, 22, 32, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.48);
-  backdrop-filter: blur(20px);
+  color: var(--foreground, #0a0a0c);
+  background: var(--glass, var(--card, #ffffff));
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.09)));
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(18px);
 }
 
 #mavity-control-center.mavity-panel-open {
@@ -38,21 +39,22 @@
   justify-content: space-between;
   padding-bottom: 10px;
   margin-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.07));
 }
 
 .mavity-cc-title {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--foreground, #0a0a0c);
 }
 
 .mavity-cc-close {
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.65);
+  color: var(--muted-foreground, #71717a);
   cursor: pointer;
   width: 24px;
   height: 24px;
@@ -60,11 +62,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
 .mavity-cc-close:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: var(--secondary, rgba(10, 10, 12, 0.06));
+  color: var(--foreground, #0a0a0c);
 }
 
 .mavity-cc-section {
@@ -74,16 +77,15 @@
 .mavity-cc-label {
   font-size: 11px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.56);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  color: var(--muted-foreground, #71717a);
+  letter-spacing: 0.2px;
   margin-bottom: 7px;
 }
 
 .mavity-cc-quick-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  gap: 6px;
 }
 
 .mavity-cc-quick-btn {
@@ -94,19 +96,20 @@
   gap: 5px;
   padding: 9px 6px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.045);
-  color: #eef0f8;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+  background: var(--muted, rgba(10, 10, 12, 0.035));
+  color: var(--secondary-foreground, #3f3f46);
+  font-family: inherit;
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .mavity-cc-quick-btn:hover {
-  background: rgba(139, 124, 255, 0.2);
-  border-color: rgba(139, 124, 255, 0.5);
-  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 10%, transparent);
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 35%, transparent);
+  color: var(--primary, #2f75c3);
 }
 
 .mavity-cc-unit-list {
@@ -122,8 +125,8 @@
   gap: 10px;
   padding: 8px 10px;
   border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  background: var(--muted, rgba(10, 10, 12, 0.03));
 }
 
 .mavity-cc-unit-info {
@@ -134,43 +137,45 @@
 .mavity-cc-unit-name {
   font-size: 12px;
   font-weight: 500;
-  color: #f0f2f9;
+  color: var(--foreground, #0a0a0c);
 }
 
 .mavity-cc-unit-desc {
   font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.52);
+  color: var(--muted-foreground, #71717a);
   margin-top: 2px;
 }
 
-/* Toggle Switch */
+/* Native-style Toggle Switch */
 .mavity-cc-switch {
   position: relative;
   width: 34px;
   height: 19px;
   border-radius: 999px;
-  border: none;
-  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.1));
+  background: var(--secondary, rgba(10, 10, 12, 0.12));
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease;
   padding: 0;
 }
 
 .mavity-cc-switch::after {
   content: "";
   position: absolute;
-  top: 2.5px;
-  left: 2.5px;
-  width: 14px;
-  height: 14px;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
   transition: transform 0.18s ease;
 }
 
 .mavity-cc-switch.mavity-on {
-  background: #7c6cff;
+  background: var(--primary, #2f75c3);
+  border-color: var(--primary, #2f75c3);
 }
 
 .mavity-cc-switch.mavity-on::after {
@@ -183,30 +188,32 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 7px;
-  font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.84);
+  font-size: 12px;
+  color: var(--secondary-foreground, #3f3f46);
 }
 
 .mavity-cc-select {
-  background: rgba(0, 0, 0, 0.34);
-  color: #eef0f8;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
   border-radius: 7px;
   padding: 4px 8px;
+  font-family: inherit;
   font-size: 11.5px;
   outline: none;
   cursor: pointer;
 }
 
 .mavity-cc-select:focus {
-  border-color: #8b7cff;
+  border-color: var(--primary, #2f75c3);
 }
 
 .mavity-cc-seg {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  background: rgba(255, 255, 255, 0.05);
+  gap: 3px;
+  background: var(--muted, rgba(10, 10, 12, 0.045));
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.06));
   padding: 3px;
   border-radius: 8px;
 }
@@ -214,18 +221,24 @@
 .mavity-cc-seg-btn {
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--muted-foreground, #71717a);
   padding: 5px 6px;
   border-radius: 6px;
+  font-family: inherit;
   font-size: 11.5px;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mavity-cc-seg-btn:hover {
+  color: var(--foreground, #0a0a0c);
 }
 
 .mavity-cc-seg-btn.mavity-active {
-  background: rgba(139, 124, 255, 0.38);
-  color: #ffffff;
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
   font-weight: 500;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .mavity-cc-footer {
@@ -233,7 +246,7 @@
   align-items: center;
   justify-content: space-between;
   padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 1px solid var(--border, rgba(10, 10, 12, 0.07));
   font-size: 10.5px;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--muted-foreground, #71717a);
 }

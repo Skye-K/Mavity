@@ -1,0 +1,272 @@
+/* Mavity Unit: calendar-sync
+ * Adaptive native Antigravity styling for Apple Calendar & Reminders sync panel.
+ */
+
+#mavity-calendar-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 46px;
+  width: 360px;
+  max-height: min(82vh, 660px);
+  overflow-y: auto;
+  z-index: 2147483645;
+  display: none;
+  flex-direction: column;
+  border-radius: 14px;
+  padding: 14px;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--foreground, #0a0a0c);
+  background: var(--glass, var(--card, #ffffff));
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.09)));
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(18px);
+}
+
+#mavity-calendar-panel.mavity-panel-open {
+  display: flex;
+}
+
+#mavity-calendar-panel * {
+  box-sizing: border-box;
+}
+
+.mavity-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+}
+
+.mavity-cal-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-cal-close {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mavity-cal-close:hover {
+  background: var(--secondary, rgba(10, 10, 12, 0.06));
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-cal-add-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mavity-cal-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.mavity-cal-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.mavity-cal-input:focus {
+  border-color: var(--primary, #2f75c3);
+}
+
+.mavity-cal-btn {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.1)));
+  background: var(--muted, rgba(10, 10, 12, 0.04));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.mavity-cal-btn:hover {
+  background: var(--secondary, rgba(10, 10, 12, 0.08));
+}
+
+.mavity-cal-btn-primary {
+  background: var(--primary, #2f75c3);
+  border-color: var(--primary, #2f75c3);
+  color: var(--primary-foreground, #ffffff);
+}
+
+.mavity-cal-btn-primary:hover {
+  filter: brightness(1.06);
+  background: var(--primary, #2f75c3);
+}
+
+.mavity-cal-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.mavity-cal-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-cal-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary, #2f75c3);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.mavity-cal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.mavity-cal-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  background: var(--muted, rgba(10, 10, 12, 0.03));
+}
+
+.mavity-cal-item.mavity-done .mavity-cal-item-title {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.mavity-cal-check {
+  margin-top: 2px;
+  accent-color: var(--primary, #2f75c3);
+  cursor: pointer;
+}
+
+.mavity-cal-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.mavity-cal-item-title {
+  font-size: 11.5px;
+  color: var(--foreground, #0a0a0c);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.mavity-cal-item-due {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #71717a);
+  margin-top: 2px;
+}
+
+.mavity-cal-del {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 5px;
+  display: inline-flex;
+}
+
+.mavity-cal-del:hover {
+  color: var(--error, #f05151);
+  background: var(--secondary, rgba(10, 10, 12, 0.06));
+}
+
+.mavity-cal-empty {
+  text-align: center;
+  padding: 16px 8px;
+  font-size: 11px;
+  color: var(--muted-foreground, #71717a);
+  border: 1px dashed var(--border, rgba(10, 10, 12, 0.12));
+  border-radius: 8px;
+}
+
+.mavity-cal-sync-box {
+  padding-top: 10px;
+  border-top: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mavity-cal-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.mavity-cal-bridge-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--muted, rgba(10, 10, 12, 0.035));
+  font-size: 11px;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-cal-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 5px;
+  background: var(--muted-foreground, #71717a);
+}
+
+.mavity-cal-dot.mavity-online {
+  background: var(--success, #58983f);
+}
+
+.mavity-cal-status {
+  font-size: 11px;
+  color: var(--success, #58983f);
+  min-height: 15px;
+}
