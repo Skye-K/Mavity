@@ -145,6 +145,13 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-seg-btn' + (locSetting === 'zh' ? ' mavity-active' : '') + '" data-locale="zh">' + t('langZh') + '</button>' +
         '</div>' +
       '</div>' +
+      '<div class="mavity-cc-section">' +
+        '<div class="mavity-cc-label">' + t('diagSection') + '</div>' +
+        '<div class="mavity-cc-field" style="margin-bottom:0;gap:6px">' +
+          '<button type="button" class="mavity-cc-select" style="flex:1" data-action="export-logs">' + t('diagExport') + '</button>' +
+          '<button type="button" class="mavity-cc-select" style="flex:1" data-action="open-logs-dir">' + t('diagOpenDir') + '</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="mavity-cc-footer">' +
         '<div class="mavity-cc-footer-tagline">A modular enhancement toolkit for Antigravity</div>' +
         '<div class="mavity-cc-footer-row">' +
@@ -172,6 +179,42 @@ function mount(ctx) {
       setOpen(false);
       if (!window.__MAVITY_ISLAND__) window.__MAVITY__.enable('dynamic-island');
       if (window.__MAVITY_ISLAND__) window.__MAVITY_ISLAND__.demo();
+      return;
+    }
+
+    const exportLogsBtn = ev.target.closest('[data-action="export-logs"]');
+    if (exportLogsBtn) {
+      const bridgeUrl = 'http://127.0.0.1:37821';
+      fetch(bridgeUrl + '/api/logs/recent?lines=300')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const browserLogs = (window.__MAVITY__ && typeof window.__MAVITY__.logs === 'function')
+            ? window.__MAVITY__.logs()
+            : [];
+          const header = (data && data.header) || ('Mavity v' + (window.__MAVITY__ ? window.__MAVITY__.version : '') + ' Diagnostics');
+          const bridgeLines = (data && Array.isArray(data.lines)) ? data.lines : [];
+          const content =
+            header + '\n\n--- Bridge & Host Logs ---\n' +
+            (bridgeLines.join('\n') || '(none)') +
+            '\n\n--- Browser Runtime Logs ---\n' +
+            (browserLogs.join('\n') || '(none)') + '\n';
+          const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'mavity-diagnostics-' + new Date().toISOString().slice(0, 10) + '.log';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const openLogsBtn = ev.target.closest('[data-action="open-logs-dir"]');
+    if (openLogsBtn) {
+      fetch('http://127.0.0.1:37821/api/logs/open', { method: 'POST' }).catch(() => {});
       return;
     }
 

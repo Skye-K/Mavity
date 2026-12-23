@@ -13,6 +13,7 @@ const { UnitLoader } = require('../src/core/unit-loader');
 const { Injector } = require('../src/core/injector');
 const { startLocalBridge } = require('../src/core/local-bridge');
 const { loadConfig, BASE_CONFIG_PATH, LOCAL_CONFIG_PATH } = require('../src/core/config-loader');
+const { logger } = require('../src/core/logger');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const UNITS_DIR = path.join(ROOT_DIR, 'src', 'units');
@@ -37,6 +38,7 @@ function parseArgs(argv) {
 }
 
 async function run() {
+  logger.installGlobalHandlers();
   const args = parseArgs(process.argv);
   let config = loadConfig();
 
@@ -45,6 +47,7 @@ async function run() {
   }
   if (args.debug) {
     config.runtime = { ...(config.runtime || {}), debug: true };
+    logger.minLevel = 10;
   }
 
   const watchMode = args.watch || Boolean(config.runtime?.watchFiles);
@@ -74,8 +77,9 @@ async function run() {
     const result = await injector.injectAll(units);
 
     const activeNames = result.units.filter((u) => u.active).map((u) => u.name);
-    console.log(
-      `[Mavity] Injected runtime v${result.runtime.version} | Active units (${activeNames.length}/${result.units.length}): ${activeNames.join(', ') || 'none'}`
+    logger.info(
+      'launch',
+      `Injected runtime v${result.runtime.version} | Active units (${activeNames.length}/${result.units.length}): ${activeNames.join(', ') || 'none'}`
     );
   }
 
@@ -85,8 +89,8 @@ async function run() {
     client = new CDPClient(config.cdp);
     try {
       const { target, port } = await client.connect();
-      console.log(`[Mavity] Connected to Antigravity on port ${port}`);
-      console.log(`[Mavity] Target: "${target.title}" (${target.url})`);
+      logger.info('cdp', `Connected to Antigravity on port ${port}`);
+      logger.info('cdp', `Target: "${target.title}" (${target.url})`);
 
       await mountAll();
 
@@ -121,16 +125,16 @@ async function run() {
         if (shuttingDown) return;
         clearInterval(healthTimer);
         healthTimer = null;
-        console.warn(`[Mavity] Connection closed (code=${code}). Reconnecting in ${reconnectIntervalMs}ms...`);
+        logger.warn('cdp', `Connection closed (code=${code}). Reconnecting in ${reconnectIntervalMs}ms...`);
         scheduleReconnect();
       });
 
       client.on('error', (err) => {
         if (shuttingDown) return;
-        console.warn(`[Mavity] CDP error: ${err.message}`);
+        logger.warn('cdp', `CDP error: ${err.message}`);
       });
     } catch (err) {
-      console.error(`[Mavity] Connection failed: ${err.message}`);
+      logger.error('cdp', `Connection failed: ${err.message}`);
       if (args.once) {
         console.error(
           '[Mavity] Tip: Launch Antigravity with --remote-debugging-port=9222 --remote-allow-origins=*'

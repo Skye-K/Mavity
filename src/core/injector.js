@@ -143,12 +143,39 @@ class Injector {
 
   const coreT = createTranslator(CORE_MESSAGES);
 
+  const browserLogRing = [];
+  const MAX_BROWSER_LOGS = 150;
+
+  function recordBrowserLog(level, scope, args) {
+    const msg = args.map((a) => {
+      if (a instanceof Error) return a.stack || a.message;
+      if (typeof a === 'object' && a !== null) {
+        try { return JSON.stringify(a); } catch (_) { return String(a); }
+      }
+      return String(a);
+    }).join(' ');
+    const line = '[' + new Date().toISOString() + '] [' + level.toUpperCase() + '] [' + scope + '] ' + msg;
+    browserLogRing.push(line);
+    if (browserLogRing.length > MAX_BROWSER_LOGS) browserLogRing.shift();
+    if (level === 'warn' || level === 'error') {
+      try {
+        fetch('http://127.0.0.1:37821/api/logs/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ level, scope, message: msg.slice(0, 600) })
+        }).catch(() => {});
+      } catch (_) {}
+    }
+  }
+
   function log(...args) {
+    recordBrowserLog('info', 'runtime', args);
     console.log('%c[Mavity]', 'color:#7c6cff;font-weight:700;', ...args);
   }
 
   function debugLog(...args) {
     if (debugMode) {
+      recordBrowserLog('debug', 'runtime', args);
       console.debug('%c[Mavity:debug]', 'color:#9aa0a6;', ...args);
     }
   }
@@ -363,6 +390,7 @@ class Injector {
     get locale() { return currentLocale; },
     icon: renderIcon,
     listIcons: () => Object.keys(ICON_PATHS),
+    logs: () => browserLogRing.slice(),
 
     setLocale(nextLocale) {
       try {
@@ -462,6 +490,7 @@ class Injector {
         return true;
       } catch (err) {
         removeStyle('unit-' + entry.name);
+        recordBrowserLog('error', entry.name, ['Failed to mount unit:', err]);
         console.error('[Mavity] Failed to mount unit "' + entry.name + '":', err);
         return false;
       }
@@ -484,6 +513,7 @@ class Injector {
           entry.impl.unmount(entry.ctx);
         }
       } catch (err) {
+        recordBrowserLog('error', entry.name, ['Error unmounting unit:', err]);
         console.error('[Mavity] Error unmounting unit "' + entry.name + '":', err);
       }
       removeStyle('unit-' + entry.name);

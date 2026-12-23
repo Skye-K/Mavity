@@ -20,6 +20,7 @@ const http = require('http');
 const os = require('os');
 const { spawn, exec } = require('child_process');
 const { fetchCdpTargets } = require('./cdp-client');
+const { logger, LOGS_DIR } = require('./logger');
 const { syncItemsToICloud, discoverICloudCalendars } = require('./icloud-caldav');
 const { buildIcs } = require('../units/calendar-sync/ics');
 const { parseMarkdownReminders } = require('../units/calendar-sync/markdown-parser');
@@ -565,6 +566,32 @@ function startLocalBridge(config = {}) {
     const pathname = parsedUrl.pathname;
 
     try {
+      // --- Production Diagnostics & Log Collection Endpoints ---
+      if (req.method === 'POST' && pathname === '/api/logs/ingest') {
+        const body = await readJsonBody(req);
+        const level = ['debug', 'info', 'warn', 'error'].includes(body.level) ? body.level : 'info';
+        const scope = 'ui:' + String(body.scope || 'runtime').slice(0, 32);
+        const msg = String(body.message || '').slice(0, 800);
+        if (msg) logger.write(level, scope, msg, body.meta || null);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+
+      if (req.method === 'GET' && pathname === '/api/logs/recent') {
+        const maxLines = Math.min(1000, Math.max(20, Number(parsedUrl.searchParams.get('lines') || 200)));
+        const lines = logger.readRecentLines(maxLines);
+        const header = logger.buildDiagnosticHeader({ bridgePort: port });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({ ok: true, header, lines, logsDir: LOGS_DIR }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/logs/open') {
+        fs.mkdirSync(LOGS_DIR, { recursive: true });
+        openWithOs(LOGS_DIR, false);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, logsDir: LOGS_DIR }));
+      }
+
       // --- Dynamic Wallpaper Upload & Range-Streaming Endpoints (MP4 / WebM / GIF / Image) ---
       if (req.method === 'POST' && pathname === '/api/wallpaper/upload') {
         const mime = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0].trim().toLowerCase();
@@ -1011,8 +1038,8 @@ function startLocalBridge(config = {}) {
 
   server.listen(port, '0.0.0.0', () => {
     const urls = getFeedUrls();
-    console.log(`[Mavity:bridge] Local bridge listening on http://127.0.0.1:${port}`);
-    console.log(`[Mavity:bridge] Calendar feed: ${urls.feedUrl}`);
+    logger.info('bridge', `Local bridge listening on http://127.0.0.1:${port}`);
+    logger.info('bridge', `Calendar feed: ${urls.feedUrl}`);
   });
 
   let icloudTimer = null;

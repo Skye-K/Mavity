@@ -66,6 +66,9 @@ const MESSAGES = {
     langAuto: 'Auto',
     langEn: 'English',
     langZh: '中文',
+    diagSection: 'Diagnostics & Logs',
+    diagExport: 'Export Log (.log)',
+    diagOpenDir: 'Open Logs Folder',
     footerVersion: (v) => 'Mavity v' + v
   },
   zh: {
@@ -133,6 +136,9 @@ const MESSAGES = {
     langAuto: '跟随客户端',
     langEn: 'English',
     langZh: '中文',
+    diagSection: '诊断与日志',
+    diagExport: '导出诊断日志',
+    diagOpenDir: '打开日志目录',
     footerVersion: (v) => 'Mavity v' + v
   }
 };
