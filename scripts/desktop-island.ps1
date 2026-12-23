@@ -1,5 +1,5 @@
-﻿﻿# Mavity — Desktop Dynamic Island (Windows Native Frameless WPF)
-# Copyright (c) 2026 凯风 / kaifeng (Skye-K). All Rights Reserved.
+# Mavity - Desktop Dynamic Island (Windows Native Frameless WPF)
+# Copyright (c) 2026 kaifeng (Skye-K). All Rights Reserved.
 # Licensed under Mavity Personal Non-Commercial License. See LICENSE file.
 
 param(
@@ -307,11 +307,16 @@ function Update-IslandUI {
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $isZh = ($st.locale -eq 'zh')
 
+  $zhWait = ([string]([char]0x5F85) + [char]0x786E + [char]0x8BA4 + ' ' + [char]0x00B7 + ' ')
+  $zhBlock = ([string]([char]0x4EFB) + [char]0x52A1 + [char]0x53D7 + [char]0x963B + ' ' + [char]0x00B7 + ' ')
+  $zhDone = ([string]([char]0x5DF2) + [char]0x5B8C + [char]0x6210 + ' ' + [char]0x00B7 + ' ')
+  $zhIdle = ('Antigravity ' + [char]0x00B7 + ' ' + [char]0x7A7A + [char]0x95F2)
+
   if ($active.Count -gt 0) {
     $cur = $active[0]
     if ($cur.status -eq 'waiting') {
       $accentCol = [System.Windows.Media.Color]::FromRgb(217, 147, 11)
-      $prefix = if ($isZh) { '待确认 · ' } else { 'Needs Approval · ' }
+      $prefix = if ($isZh) { $zhWait } else { 'Needs Approval - ' }
       $titleText.Text = $prefix + [string]$cur.title
     } else {
       $titleText.Text = [string]$cur.title
@@ -321,19 +326,19 @@ function Update-IslandUI {
     $timerText.Visibility = [System.Windows.Visibility]::Visible
   } elseif ($blocked.Count -gt 0) {
     $accentCol = [System.Windows.Media.Color]::FromRgb(220, 76, 70)
-    $prefix = if ($isZh) { '任务受阻 · ' } else { 'Task Blocked · ' }
+    $prefix = if ($isZh) { $zhBlock } else { 'Task Blocked - ' }
     $titleText.Text = $prefix + [string]$blocked[0].title
     $timerText.Text = ''
     $timerText.Visibility = [System.Windows.Visibility]::Collapsed
   } elseif ($done.Count -gt 0) {
     $accentCol = [System.Windows.Media.Color]::FromRgb(88, 152, 63)
-    $prefix = if ($isZh) { '已完成 · ' } else { 'Done · ' }
+    $prefix = if ($isZh) { $zhDone } else { 'Done - ' }
     $titleText.Text = $prefix + [string]$done[0].title
     $timerText.Text = ''
     $timerText.Visibility = [System.Windows.Visibility]::Collapsed
   } else {
     $accentCol = $mutedCol
-    $titleText.Text = if ($isZh) { 'Antigravity · 空闲' } else { 'Antigravity · Idle' }
+    $titleText.Text = if ($isZh) { $zhIdle } else { 'Antigravity - Idle' }
     $timerText.Text = ''
     $timerText.Visibility = [System.Windows.Visibility]::Collapsed
   }
