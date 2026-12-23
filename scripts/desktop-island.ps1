@@ -24,6 +24,12 @@ using System;
 using System.Runtime.InteropServices;
 
 public static class MavityWin32 {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+  [StructLayout(LayoutKind.Sequential)]
+  public struct POINT { public int X; public int Y; }
+
   [DllImport("user32.dll")]
   public static extern IntPtr GetForegroundWindow();
 
@@ -32,6 +38,18 @@ public static class MavityWin32 {
 
   [DllImport("user32.dll")]
   public static extern bool IsIconic(IntPtr hWnd);
+
+  [DllImport("user32.dll")]
+  public static extern bool IsWindowVisible(IntPtr hWnd);
+
+  [DllImport("user32.dll")]
+  public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+  [DllImport("user32.dll")]
+  public static extern IntPtr WindowFromPoint(POINT pt);
+
+  [DllImport("user32.dll")]
+  public static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
 
   [DllImport("user32.dll")]
   public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -53,16 +71,59 @@ public static class MavityWin32 {
 }
 "@
 
-function Test-AntigravityForeground {
+function Test-AntigravityVisibleOnScreen {
   try {
-    $hwnd = [MavityWin32]::GetForegroundWindow()
-    if ($hwnd -eq [IntPtr]::Zero) { return $false }
-    [uint32]$fgPid = 0
-    [void][MavityWin32]::GetWindowThreadProcessId($hwnd, [ref]$fgPid)
-    if ($fgPid -eq 0) { return $false }
-    $proc = Get-Process -Id $fgPid -ErrorAction SilentlyContinue
-    if ($proc -and $proc.ProcessName -ieq 'Antigravity') {
-      return -not ([MavityWin32]::IsIconic($hwnd))
+    # 1. Check foreground window first
+    $fg = [MavityWin32]::GetForegroundWindow()
+    if ($fg -ne [IntPtr]::Zero) {
+      [uint32]$fgPid = 0
+      [void][MavityWin32]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+      if ($fgPid -ne 0) {
+        $fgProc = Get-Process -Id $fgPid -ErrorAction SilentlyContinue
+        if ($fgProc) {
+          if ($fgProc.ProcessName -ieq 'Antigravity' -and -not ([MavityWin32]::IsIconic($fg))) {
+            return $true
+          }
+          # Transient Windows shell overlays (Alt+Tab switcher, Taskbar, Start Menu):
+          # don't pop up Desktop Island if Antigravity isn't minimized!
+          if ($fgProc.ProcessName -imatch '^(explorer|ShellExperienceHost|SearchHost|StartMenuExperienceHost)$') {
+            $agyP = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+            if ($agyP -and -not ([MavityWin32]::IsIconic($agyP.MainWindowHandle)) -and [MavityWin32]::IsWindowVisible($agyP.MainWindowHandle)) {
+              return $true
+            }
+          }
+        }
+      }
+    }
+
+    # 2. Geometric occlusion check: is Antigravity's in-app island area still unobscured on screen?
+    $agy = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+    if (-not $agy) { return $false }
+    $hAgy = $agy.MainWindowHandle
+    if ([MavityWin32]::IsIconic($hAgy) -or -not ([MavityWin32]::IsWindowVisible($hAgy))) {
+      return $false
+    }
+
+    $rect = New-Object MavityWin32+RECT
+    if ([MavityWin32]::GetWindowRect($hAgy, [ref]$rect)) {
+      $w = $rect.Right - $rect.Left
+      $h = $rect.Bottom - $rect.Top
+      if ($w -gt 200 -and $h -gt 200) {
+        # Sample a point near Antigravity's upper-center chat area (below the desktop island strip)
+        $pt = New-Object MavityWin32+POINT
+        $pt.X = [int]($rect.Left + $w / 2)
+        $pt.Y = [int]($rect.Top + 130)
+        $hit = [MavityWin32]::WindowFromPoint($pt)
+        if ($hit -ne [IntPtr]::Zero) {
+          $root = [MavityWin32]::GetAncestor($hit, 2) # GA_ROOT
+          if ($root -eq $hAgy -or $hit -eq $hAgy) {
+            return $true
+          }
+          [uint32]$hitPid = 0
+          [void][MavityWin32]::GetWindowThreadProcessId($hit, [ref]$hitPid)
+          if ($hitPid -eq $agy.Id) { return $true }
+        }
+      }
     }
   } catch {}
   return $false
@@ -687,7 +748,7 @@ function Update-IslandUI {
     return
   }
 
-  $agyActive = Test-AntigravityForeground
+  $agyVisible = Test-AntigravityVisibleOnScreen
   $tasks = @()
   if ($st.tasks) { $tasks = @($st.tasks) }
 
@@ -702,7 +763,7 @@ function Update-IslandUI {
   if ($mode -eq 'always') {
     $shouldShow = $true
   } elseif ($mode -eq 'background') {
-    $shouldShow = (-not $agyActive)
+    $shouldShow = (-not $agyVisible)
   }
 
   if (-not $shouldShow) {
