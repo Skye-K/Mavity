@@ -470,10 +470,12 @@ function startLocalBridge(config = {}) {
   let islandSnapshot = {
     updatedAt: 0,
     desktopMode: (config.dynamicIsland && config.dynamicIsland.desktopMode) || 'background',
+    windowHidden: false,
     locale: 'zh',
     theme: { bg: '#f4f6f0', fg: '#18241c', primary: '#3e7a55', muted: '#6e7c72' },
     tasks: []
   };
+  let desktopIslandVisible = false;
   let desktopIslandProc = null;
 
   function syncDesktopIslandProcess(mode) {
@@ -585,13 +587,22 @@ function startLocalBridge(config = {}) {
         islandSnapshot = {
           updatedAt: Date.now(),
           desktopMode: mode,
+          windowHidden: Boolean(body.windowHidden),
           locale: body.locale === 'en' ? 'en' : 'zh',
           theme: body.theme && typeof body.theme === 'object' ? body.theme : islandSnapshot.theme,
           tasks: Array.isArray(body.tasks) ? body.tasks : []
         };
+        if (mode === 'off') desktopIslandVisible = false;
         syncDesktopIslandProcess(mode);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: true }));
+        return res.end(JSON.stringify({ ok: true, desktopVisible: desktopIslandVisible }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/island/handoff') {
+        const body = await readJsonBody(req);
+        desktopIslandVisible = Boolean(body.desktopVisible);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, desktopVisible: desktopIslandVisible }));
       }
 
       if (req.method === 'GET' && pathname === '/api/island/state') {

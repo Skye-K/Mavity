@@ -364,6 +364,19 @@ function mount(ctx) {
     }
   }
 
+  let handedOff = false;
+
+  function setHandoffState(isHandedOff) {
+    const next = Boolean(isHandedOff) && (cfg.desktopMode || 'background') !== 'off';
+    if (next === handedOff) return;
+    handedOff = next;
+    dock.classList.toggle('mavity-island-handoff', handedOff);
+    if (handedOff && expanded) {
+      expanded = false;
+      render();
+    }
+  }
+
   function pushDesktopIslandState() {
     if (!cfg.bridgeUrl) return;
     const tasksPayload = Array.from(tracked.values()).map((x) => ({
@@ -378,11 +391,25 @@ function mount(ctx) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         desktopMode: cfg.desktopMode || 'background',
+        windowHidden: Boolean(document.hidden),
         locale: ctx.locale || 'zh',
         theme: resolveThemeColors(),
         tasks: tasksPayload
       })
-    }).catch(() => {});
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        const mode = cfg.desktopMode || 'background';
+        if (mode === 'off') {
+          setHandoffState(false);
+        } else if (document.hidden || data.desktopVisible) {
+          setHandoffState(true);
+        } else {
+          setHandoffState(false);
+        }
+      })
+      .catch(() => {});
   }
 
   function pollAndUpdate() {
@@ -705,8 +732,23 @@ function mount(ctx) {
       render();
     }
   }
+  function onVisibilityOrFocus() {
+    if ((cfg.desktopMode || 'background') === 'off') {
+      setHandoffState(false);
+      return;
+    }
+    if (document.hidden) {
+      setHandoffState(true);
+    } else if (document.hasFocus()) {
+      setHandoffState(false);
+    }
+    pushDesktopIslandState();
+  }
   document.addEventListener('click', onDocClick);
   document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('visibilitychange', onVisibilityOrFocus);
+  window.addEventListener('focus', onVisibilityOrFocus);
+  window.addEventListener('blur', onVisibilityOrFocus);
 
   window.addEventListener('resize', updateAnchorPosition, { passive: true });
   let layoutObserver = null;
@@ -744,6 +786,9 @@ function mount(ctx) {
       if (layoutObserver) layoutObserver.disconnect();
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      window.removeEventListener('blur', onVisibilityOrFocus);
       dock.remove();
       delete window.__MAVITY_ISLAND__;
     }

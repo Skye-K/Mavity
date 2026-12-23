@@ -544,21 +544,33 @@ function Set-ExpandedState {
   }
 }
 
+function Notify-BridgeHandoff {
+  param([bool]$DesktopVisible)
+  try {
+    $wc = New-Object System.Net.WebClient
+    $wc.Headers.Add('Content-Type', 'application/json')
+    $body = if ($DesktopVisible) { '{"desktopVisible":true}' } else { '{"desktopVisible":false}' }
+    [void]$wc.UploadString("http://127.0.0.1:$BridgePort/api/island/handoff", 'POST', $body)
+  } catch {}
+}
+
 function Set-IslandVisible {
-  param([bool]$Show)
-  # 2-tick hysteresis debounce absorbs transient Windows minimize / Alt+Tab focus bounces
+  param([bool]$Show, [bool]$Immediate = $false)
+  # 2-tick hysteresis debounce absorbs transient Windows focus bounces (skipped when Immediate=$true)
   if ($Show -eq $script:isShown) {
     $script:pendingShow = $null
     $script:pendingCount = 0
     return
   }
-  if ($script:pendingShow -ne $Show) {
-    $script:pendingShow = $Show
-    $script:pendingCount = 1
-    return
+  if (-not $Immediate) {
+    if ($script:pendingShow -ne $Show) {
+      $script:pendingShow = $Show
+      $script:pendingCount = 1
+      return
+    }
+    $script:pendingCount++
+    if ($script:pendingCount -lt 2) { return }
   }
-  $script:pendingCount++
-  if ($script:pendingCount -lt 2) { return }
   $script:pendingShow = $null
   $script:pendingCount = 0
 
@@ -566,7 +578,7 @@ function Set-IslandVisible {
     Anchor-PrimaryMonitor
     $script:isShown = $true
     $dockPanelRoot.IsHitTestVisible = $true
-    # Keep HWND always mapped (never SW_HIDE/SW_SHOW cycle) so DWM never flashes a stale cached bitmap!
+    Notify-BridgeHandoff $true
     [void][MavityWin32]::SetWindowPos(
       $script:hwnd,
       [MavityWin32]::HWND_TOPMOST,
@@ -578,7 +590,9 @@ function Set-IslandVisible {
   } else {
     $script:isShown = $false
     $script:isExpanded = $false
+    $outsideClickTimer.Stop()
     $dockPanelRoot.IsHitTestVisible = $false
+    Notify-BridgeHandoff $false
     $script:curRadius = 17.0
     $script:targetRadius = 17.0
     $mainPill.CornerRadius = New-Object System.Windows.CornerRadius(17)
@@ -745,6 +759,7 @@ function New-TaskCard {
   $card.Child = $outer
   $card.Add_MouseLeftButtonUp({
     Set-ExpandedState $false
+    Set-IslandVisible $false $true
     Focus-AntigravityWindow
   })
   return $card
@@ -763,6 +778,7 @@ $topBar.Add_MouseLeftButtonDown({
   param($s, $e)
   if ($e.ClickCount -ge 2) {
     Set-ExpandedState $false
+    Set-IslandVisible $false $true
     Focus-AntigravityWindow
   } else {
     Set-ExpandedState (-not $script:isExpanded)
@@ -893,14 +909,20 @@ function Update-IslandUI {
   $ordered = @($waiting + $running + $blocked + $done)
 
   $shouldShow = $false
+  $instantRelay = $false
   if ($mode -eq 'always') {
     $shouldShow = $true
   } elseif ($mode -eq 'background') {
-    $shouldShow = (-not $agyVisible)
+    if ($st.windowHidden -eq $true) {
+      $shouldShow = $true
+      $instantRelay = $true
+    } else {
+      $shouldShow = (-not $agyVisible)
+    }
   }
 
   if (-not $shouldShow) {
-    Set-IslandVisible $false
+    Set-IslandVisible $false $agyVisible
     return
   }
 
@@ -1041,7 +1063,7 @@ function Update-IslandUI {
     Update-ExpandedCards
   }
 
-  Set-IslandVisible $true
+  Set-IslandVisible $true $instantRelay
 }
 
 # Map transparent layered HWND ONCE at startup (DockPanelRoot starts Opacity=0 & click-through)
