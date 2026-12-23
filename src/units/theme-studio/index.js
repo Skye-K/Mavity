@@ -209,9 +209,9 @@ function mount(ctx) {
 
     // Build CSS variable overrides
     const declarations = [];
-    const alpha = Math.min(0.98, Math.max(0.35, Number(st.glassOpacity) || 0.82));
-    const sidebarAlpha = Math.min(0.98, Math.max(0.3, alpha - 0.06));
-    const cardAlpha = Math.min(0.98, Math.max(0.45, alpha + 0.08));
+    const alpha = Math.min(0.96, Math.max(0.2, Number(st.glassOpacity) || 0.72));
+    const sidebarAlpha = Math.min(0.96, Math.max(0.2, alpha - 0.06));
+    const cardAlpha = Math.min(0.96, Math.max(0.35, alpha + 0.08));
 
     if (theme.vars) {
       html.setAttribute('data-mavity-theme-active', theme.id);
@@ -239,10 +239,11 @@ function mount(ctx) {
       }
 
       if (hasWallpaper && theme.surfaceRgb) {
-        declarations.push('--background: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
+        // Keep outer --background/--shell transparent so nested Antigravity containers don't stack 3x opacity to 99%!
+        declarations.push('--background: transparent !important;');
+        declarations.push('--shell: transparent !important;');
         declarations.push('--content: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
         declarations.push('--ag-host-chat-bg: rgba(' + theme.surfaceRgb + ', ' + alpha + ') !important;');
-        declarations.push('--shell: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
         declarations.push('--sidebar: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
         declarations.push('--onyx-frame: rgba(' + theme.sidebarRgb + ', ' + sidebarAlpha + ') !important;');
         declarations.push('--card: rgba(' + theme.cardRgb + ', ' + cardAlpha + ') !important;');
@@ -253,10 +254,10 @@ function mount(ctx) {
       const isDark = detectNativeIsDark();
       const surfRgb = isDark ? '20, 21, 26' : '255, 255, 255';
       const sideRgb = isDark ? '16, 17, 22' : '250, 250, 250';
-      declarations.push('--background: rgba(' + surfRgb + ', ' + alpha + ') !important;');
+      declarations.push('--background: transparent !important;');
+      declarations.push('--shell: transparent !important;');
       declarations.push('--content: rgba(' + surfRgb + ', ' + alpha + ') !important;');
       declarations.push('--ag-host-chat-bg: rgba(' + surfRgb + ', ' + alpha + ') !important;');
-      declarations.push('--shell: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
       declarations.push('--sidebar: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
       declarations.push('--onyx-frame: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
       declarations.push('--card: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
@@ -457,7 +458,7 @@ function mount(ctx) {
         '<div class="mavity-tp-section-label">' + t('sectionAppearance') + '</div>' +
         '<div class="mavity-tp-slider-row">' +
           '<span>' + t('glassOpacity') + '</span>' +
-          '<input type="range" class="mavity-slider" min="0.45" max="0.96" step="0.01" data-slider="glassOpacity" value="' + st.glassOpacity + '" style="--mavity-pct:' + sliderPct(st.glassOpacity, 0.45, 0.96) + '" />' +
+          '<input type="range" class="mavity-slider" min="0.20" max="0.96" step="0.01" data-slider="glassOpacity" value="' + st.glassOpacity + '" style="--mavity-pct:' + sliderPct(st.glassOpacity, 0.20, 0.96) + '" />' +
           '<span class="mavity-tp-slider-val" data-val="glassOpacity">' + Math.round(st.glassOpacity * 100) + '%</span>' +
         '</div>' +
         '<div class="mavity-tp-slider-row">' +
@@ -591,7 +592,7 @@ function mount(ctx) {
 
   function onDocumentClick(ev) {
     if (!panelOpen) return;
-    if (panel.contains(ev.target) || fab.contains(ev.target)) return;
+    if (panel.contains(ev.target) || fab.contains(ev.target) || ev.target === fileInput) return;
     setPanelOpen(false);
   }
   document.addEventListener('click', onDocumentClick);
