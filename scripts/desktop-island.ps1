@@ -201,11 +201,12 @@ $script:pulseStep = 0
 function Center-WindowTop {
   try {
     $window.UpdateLayout()
-    $screenW = [System.Windows.SystemParameters]::PrimaryScreenWidth
+    # SystemParameters.WorkArea always targets the Primary Monitor (DIP-scaled, respects multi-monitor & top taskbar)
+    $wa = [System.Windows.SystemParameters]::WorkArea
     $w = $window.ActualWidth
     if ($w -gt 0) {
-      $window.Left = [Math]::Round(($screenW - $w) / 2)
-      $window.Top = 6
+      $window.Left = [Math]::Round($wa.Left + ($wa.Width - $w) / 2)
+      $window.Top = [Math]::Round($wa.Top + 6)
     }
   } catch {}
 }
