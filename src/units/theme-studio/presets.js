@@ -198,6 +198,80 @@ const THEMES = [
       '--onyx-key': '#ffffff',
       '--ag-host-chat-bg': '#fdf7f8'
     }
+  },
+  {
+    id: 'obsidian-cobalt',
+    name: '玄铁深蓝',
+    mode: 'dark',
+    preview: ['#10151c', '#3b82f6', '#18212d'],
+    surfaceRgb: '16, 21, 28',
+    sidebarRgb: '12, 16, 22',
+    cardRgb: '22, 30, 40',
+    vars: {
+      '--background': '#10151c',
+      '--content': '#10151c',
+      '--shell': '#0c1016',
+      '--sidebar': '#0c1016',
+      '--sidebar-secondary': 'rgba(59, 130, 246, 0.16)',
+      '--sidebar-muted': 'rgba(180, 205, 235, 0.05)',
+      '--card': '#161e28',
+      '--card-border': 'rgba(148, 184, 228, 0.1)',
+      '--border': 'rgba(148, 184, 228, 0.09)',
+      '--foreground': '#e8eef5',
+      '--secondary': 'rgba(148, 184, 228, 0.08)',
+      '--secondary-foreground': '#c4d2e3',
+      '--muted': 'rgba(148, 184, 228, 0.05)',
+      '--muted-foreground': '#8094ad',
+      '--placeholder': '#5f738c',
+      '--primary': '#3b82f6',
+      '--primary-foreground': '#ffffff',
+      '--link': '#60a5fa',
+      '--glass': '#161e28',
+      '--glass-border': 'rgba(148, 184, 228, 0.11)',
+      '--glass-highlight': 'rgba(255, 255, 255, 0.05)',
+      '--onyx-frame': '#0e131a',
+      '--onyx-well': 'rgba(148, 184, 228, 0.06)',
+      '--onyx-raised': '#1d2735',
+      '--onyx-key': '#1d2735',
+      '--ag-host-chat-bg': '#10151c'
+    }
+  },
+  {
+    id: 'lavender-cream',
+    name: '香芋奶霜',
+    mode: 'light',
+    preview: ['#f9f6fc', '#8b5cf6', '#f2ecf9'],
+    surfaceRgb: '249, 246, 252',
+    sidebarRgb: '242, 236, 249',
+    cardRgb: '254, 252, 255',
+    vars: {
+      '--background': '#f9f6fc',
+      '--content': '#f9f6fc',
+      '--shell': '#f2ecf9',
+      '--sidebar': '#f2ecf9',
+      '--sidebar-secondary': 'rgba(139, 92, 246, 0.13)',
+      '--sidebar-muted': 'rgba(80, 50, 120, 0.045)',
+      '--card': '#fefcff',
+      '--card-border': 'rgba(85, 55, 130, 0.09)',
+      '--border': 'rgba(85, 55, 130, 0.075)',
+      '--foreground': '#261e33',
+      '--secondary': 'rgba(85, 55, 130, 0.06)',
+      '--secondary-foreground': '#4b3f63',
+      '--muted': 'rgba(85, 55, 130, 0.04)',
+      '--muted-foreground': '#7b6e94',
+      '--placeholder': '#998cb0',
+      '--primary': '#8b5cf6',
+      '--primary-foreground': '#ffffff',
+      '--link': '#7c3aed',
+      '--glass': '#fefcff',
+      '--glass-border': 'rgba(85, 55, 130, 0.09)',
+      '--glass-highlight': 'rgba(255, 255, 255, 0.92)',
+      '--onyx-frame': '#efe8f7',
+      '--onyx-well': 'rgba(85, 55, 130, 0.05)',
+      '--onyx-raised': '#ffffff',
+      '--onyx-key': '#ffffff',
+      '--ag-host-chat-bg': '#f9f6fc'
+    }
   }
 ];
 
@@ -250,6 +324,18 @@ const WALLPAPERS = [
     name: '青岚流云',
     type: 'live',
     css: 'linear-gradient(-45deg, #e8f0e4, #cde0cc, #e6efe8, #b8d8c4, #f2f6ee)'
+  },
+  {
+    id: 'ink-slate',
+    name: '青石玄墨',
+    type: 'gradient',
+    css: 'radial-gradient(circle at 22% 18%, rgba(59, 130, 246, 0.32) 0%, transparent 48%), radial-gradient(circle at 82% 80%, rgba(100, 116, 139, 0.34) 0%, transparent 52%), linear-gradient(150deg, #0b1017 0%, #131c29 52%, #1a2433 100%)'
+  },
+  {
+    id: 'peach-xuan',
+    name: '烟霞粉宣',
+    type: 'live',
+    css: 'linear-gradient(-45deg, #fdf3f6, #f5e6fa, #fdece4, #eee4fb, #fdf6f8)'
   }
 ];
 

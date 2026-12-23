@@ -26,6 +26,8 @@ const MESSAGES = {
     'theme.cyber-amber': 'Cyber Amber',
     'theme.matcha-paper': 'Matcha Paper',
     'theme.sakura-mist': 'Sakura Mist',
+    'theme.obsidian-cobalt': 'Obsidian Cobalt',
+    'theme.lavender-cream': 'Lavender Cream',
     'wp.none': 'None',
     'wp.aurora': 'Aurora',
     'wp.sunset-dune': 'Sunset Dune',
@@ -33,7 +35,9 @@ const MESSAGES = {
     'wp.deep-ocean': 'Deep Ocean',
     'wp.ink-wash': 'Ink Wash',
     'wp.live-aurora': 'Live Aurora',
-    'wp.live-matcha': 'Live Matcha'
+    'wp.live-matcha': 'Live Matcha',
+    'wp.ink-slate': 'Ink Slate',
+    'wp.peach-xuan': 'Peach Xuan'
   },
   zh: {
     fabLabel: '主题',
@@ -60,6 +64,8 @@ const MESSAGES = {
     'theme.cyber-amber': '暗金黑曜',
     'theme.matcha-paper': '抹茶宣纸',
     'theme.sakura-mist': '樱雾浅粉',
+    'theme.obsidian-cobalt': '玄铁深蓝',
+    'theme.lavender-cream': '香芋奶霜',
     'wp.none': '无壁纸',
     'wp.aurora': '极光流影',
     'wp.sunset-dune': '落日沙丘',
@@ -67,7 +73,9 @@ const MESSAGES = {
     'wp.deep-ocean': '深海微光',
     'wp.ink-wash': '水墨留白',
     'wp.live-aurora': '动态极光',
-    'wp.live-matcha': '青岚流云'
+    'wp.live-matcha': '青岚流云',
+    'wp.ink-slate': '青石玄墨',
+    'wp.peach-xuan': '烟霞粉宣'
   }
 };
 
