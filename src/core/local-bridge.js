@@ -336,7 +336,10 @@ async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting, bridgePort = 
 
   const wheelHelper = `
     (function installMavityWheelZoom() {
-      if (window.__MAVITY_WHEEL_ZOOM__) return;
+      if (window.__MAVITY_WHEEL_ZOOM__ && window.__MAVITY_WHEEL_ZOOM__.ver === 2) return;
+      if (window.__MAVITY_WHEEL_ZOOM__ && typeof window.__MAVITY_WHEEL_ZOOM__.destroy === 'function') {
+        window.__MAVITY_WHEEL_ZOOM__.destroy();
+      }
       const BRIDGE = 'http://127.0.0.1:${Number(bridgePort) || 37821}';
       let hudTimer = null;
       let syncTimer = null;
@@ -382,13 +385,88 @@ async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting, bridgePort = 
         return Number.isFinite(raw) && raw > 0 ? raw : 1;
       }
 
-      function setManualZoom(nextZ) {
+      function findScrollContainer(el) {
+        let cur = el;
+        while (cur && cur !== document.body && cur !== document.documentElement) {
+          try {
+            const cs = getComputedStyle(cur);
+            const oy = cs.overflowY;
+            const ox = cs.overflowX;
+            const canY = (oy === 'auto' || oy === 'scroll' || oy === 'overlay') && cur.scrollHeight > cur.clientHeight + 2;
+            const canX = (ox === 'auto' || ox === 'scroll' || ox === 'overlay') && cur.scrollWidth > cur.clientWidth + 2;
+            if (canY || canX) return cur;
+          } catch (_) {}
+          cur = cur.parentElement;
+        }
+        return document.scrollingElement || document.documentElement;
+      }
+
+      function setManualZoom(nextZ, anchorPoint) {
         if (window.__MAVITY_AUTO_FIT__) {
           window.__MAVITY_AUTO_FIT__.destroy();
         }
+        const oldZ = getCurrentZoom();
         const clamped = Math.max(0.35, Math.min(2.5, Number(nextZ.toFixed(2))));
+        if (Math.abs(clamped - oldZ) < 0.001) {
+          showHud(clamped);
+          return;
+        }
+
+        let anchorEl = null;
+        let relX = 0;
+        let relY = 0;
+        let sc = document.scrollingElement || document.documentElement;
+        let isRootScroll = true;
+        let oldScrollX = window.scrollX || 0;
+        let oldScrollY = window.scrollY || 0;
+
+        if (anchorPoint && Number.isFinite(anchorPoint.x) && Number.isFinite(anchorPoint.y)) {
+          const hit = document.elementFromPoint(anchorPoint.x, anchorPoint.y);
+          if (hit && hit !== document.documentElement && hit !== document.body && hit.id !== 'mavity-page-zoom-hud') {
+            const rect = hit.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              anchorEl = hit;
+              relX = (anchorPoint.x - rect.left) / rect.width;
+              relY = (anchorPoint.y - rect.top) / rect.height;
+            }
+          }
+          sc = findScrollContainer(hit || anchorPoint.target);
+          isRootScroll = !sc || sc === document.scrollingElement || sc === document.documentElement || sc === document.body;
+          if (!isRootScroll) {
+            oldScrollX = sc.scrollLeft;
+            oldScrollY = sc.scrollTop;
+          }
+        }
+
         document.documentElement.style.zoom = Math.abs(clamped - 1) < 0.005 ? '' : String(clamped);
         window.__MAVITY_PAGE_ZOOM__ = clamped;
+
+        if (anchorPoint && Number.isFinite(anchorPoint.x) && Number.isFinite(anchorPoint.y)) {
+          let dx = 0;
+          let dy = 0;
+          if (anchorEl && anchorEl.isConnected) {
+            const after = anchorEl.getBoundingClientRect();
+            const movedX = after.left + relX * after.width;
+            const movedY = after.top + relY * after.height;
+            dx = movedX - anchorPoint.x;
+            dy = movedY - anchorPoint.y;
+          } else {
+            const ratio = clamped / oldZ;
+            dx = (oldScrollX + anchorPoint.x) * ratio - anchorPoint.x - oldScrollX;
+            dy = (oldScrollY + anchorPoint.y) * ratio - anchorPoint.y - oldScrollY;
+          }
+
+          if (isRootScroll) {
+            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+              window.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+            }
+          } else if (sc) {
+            const invZ = clamped > 0 ? (1 / clamped) : 1;
+            if (Math.abs(dx) > 0.5) sc.scrollLeft += dx * invZ;
+            if (Math.abs(dy) > 0.5) sc.scrollTop += dy * invZ;
+          }
+        }
+
         showHud(clamped);
         syncToBridge(clamped);
       }
@@ -400,26 +478,28 @@ async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting, bridgePort = 
         ev.stopPropagation();
         const cur = getCurrentZoom();
         const step = ev.deltaY < 0 ? 0.05 : -0.05;
-        setManualZoom(cur + step);
+        setManualZoom(cur + step, { x: ev.clientX, y: ev.clientY, target: ev.target });
       }
 
       function onKeyDown(ev) {
         if (!ev.ctrlKey && !ev.metaKey) return;
+        const center = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
         if (ev.key === '0') {
           ev.preventDefault();
-          setManualZoom(1);
+          setManualZoom(1, center);
         } else if (ev.key === '=' || ev.key === '+') {
           ev.preventDefault();
-          setManualZoom(getCurrentZoom() + 0.1);
+          setManualZoom(getCurrentZoom() + 0.1, center);
         } else if (ev.key === '-') {
           ev.preventDefault();
-          setManualZoom(getCurrentZoom() - 0.1);
+          setManualZoom(getCurrentZoom() - 0.1, center);
         }
       }
 
       window.addEventListener('wheel', onWheel, { passive: false, capture: true });
       window.addEventListener('keydown', onKeyDown, { capture: true });
       window.__MAVITY_WHEEL_ZOOM__ = {
+        ver: 2,
         setManualZoom,
         destroy() {
           window.removeEventListener('wheel', onWheel, { capture: true });
