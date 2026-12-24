@@ -377,6 +377,8 @@ function mount(ctx) {
       setDynamicCss('');
     }
 
+    syncBrowserHoleCutout();
+
     // Sync active theme to cross-origin plugin:// iframes via local Mavity CDP bridge
     if (cfg.syncThirdPartyPlugins !== false && cfg.bridgeUrl) {
       const iframeCss = theme.vars
@@ -742,6 +744,92 @@ function mount(ctx) {
     }
   });
 
+  // Cut out embedded browser WebContentsView hole from the wallpaper layer
+  // so Antigravity's native browser surface underneath is never occluded.
+  let holeRaf = null;
+  let lastHoleKey = '';
+  let observedHoleEl = null;
+
+  function findBrowserHoleElement() {
+    return (
+      document.querySelector('[data-testid="builtin-browser-placeholder"]') ||
+      document.querySelector('[data-testid="wcv-browser-proxy"]')
+    );
+  }
+
+  function syncBrowserHoleCutout() {
+    if (!wpLayer.classList.contains('mavity-wp-active')) {
+      if (lastHoleKey !== '') {
+        wpLayer.style.clipPath = '';
+        lastHoleKey = '';
+      }
+      return;
+    }
+
+    const holeEl = findBrowserHoleElement();
+    if (holeEl !== observedHoleEl) {
+      if (observedHoleEl && holeResizeObserver) {
+        try { holeResizeObserver.unobserve(observedHoleEl); } catch (_) {}
+      }
+      observedHoleEl = holeEl || null;
+      if (observedHoleEl && holeResizeObserver) {
+        try { holeResizeObserver.observe(observedHoleEl); } catch (_) {}
+      }
+    }
+
+    if (!holeEl) {
+      if (lastHoleKey !== '') {
+        wpLayer.style.clipPath = '';
+        lastHoleKey = '';
+      }
+      return;
+    }
+
+    const rect = holeEl.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) {
+      if (lastHoleKey !== '') {
+        wpLayer.style.clipPath = '';
+        lastHoleKey = '';
+      }
+      return;
+    }
+
+    const l = Math.max(0, Math.floor(rect.left));
+    const t = Math.max(0, Math.floor(rect.top));
+    const r = Math.min(window.innerWidth, Math.ceil(rect.right));
+    const b = Math.min(window.innerHeight, Math.ceil(rect.bottom));
+    const key = l + ',' + t + ',' + r + ',' + b;
+    if (key === lastHoleKey) return;
+    lastHoleKey = key;
+    wpLayer.style.clipPath =
+      'polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ' +
+      l + 'px ' + t + 'px, ' +
+      r + 'px ' + t + 'px, ' +
+      r + 'px ' + b + 'px, ' +
+      l + 'px ' + b + 'px, ' +
+      l + 'px ' + t + 'px)';
+  }
+
+  function scheduleBrowserHoleSync() {
+    if (holeRaf) return;
+    holeRaf = requestAnimationFrame(() => {
+      holeRaf = null;
+      syncBrowserHoleCutout();
+    });
+  }
+
+  const holeResizeObserver = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(scheduleBrowserHoleSync)
+    : null;
+  if (holeResizeObserver && document.body) {
+    holeResizeObserver.observe(document.body);
+  }
+  const holeMutationObserver = new MutationObserver(scheduleBrowserHoleSync);
+  if (document.body) {
+    holeMutationObserver.observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener('resize', scheduleBrowserHoleSync, { passive: true });
+
   // Power-saving auto-pause for dynamic video wallpapers when window is minimized/hidden
   function onVisibilityChange() {
     if (!wpVideo.classList.contains('mavity-wp-video-active')) return;
@@ -823,6 +911,10 @@ function mount(ctx) {
   instance = {
     cleanup() {
       clearTimeout(hideActionTimer);
+      if (holeRaf) cancelAnimationFrame(holeRaf);
+      if (holeResizeObserver) holeResizeObserver.disconnect();
+      holeMutationObserver.disconnect();
+      window.removeEventListener('resize', scheduleBrowserHoleSync);
       document.removeEventListener('click', onDocumentClick);
       document.removeEventListener('mouseover', onPointerOver, true);
       document.removeEventListener('visibilitychange', onVisibilityChange);
