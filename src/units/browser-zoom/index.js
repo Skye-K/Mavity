@@ -74,9 +74,13 @@ function mount(ctx) {
       const data = await res.json();
       const prev = hasBrowser;
       hasBrowser = Boolean(data.hasBrowserTab);
-      if (hasBrowser && !prev && currentZoom !== 1) {
+      if (hasBrowser && !prev) {
         applyZoom(currentZoom);
       } else {
+        if (hasBrowser && data.zoom !== undefined && data.zoom !== currentZoom) {
+          currentZoom = data.zoom;
+          saveZoom(cfg.storageKey, currentZoom);
+        }
         render();
       }
     } catch (_) {
@@ -95,10 +99,10 @@ function mount(ctx) {
       applyZoom(1);
     } else if (act === 'dec') {
       const base = currentZoom === 'auto' ? 0.8 : currentZoom;
-      applyZoom(Math.max(0.5, Number((base - 0.1).toFixed(2))));
+      applyZoom(Math.max(0.35, Number((base - 0.1).toFixed(2))));
     } else if (act === 'inc') {
       const base = currentZoom === 'auto' ? 0.8 : currentZoom;
-      applyZoom(Math.min(1.3, Number((base + 0.1).toFixed(2))));
+      applyZoom(Math.min(2.5, Number((base + 0.1).toFixed(2))));
     }
   });
 

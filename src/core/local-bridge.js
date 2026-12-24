@@ -330,12 +330,109 @@ async function listEmbeddedBrowserTargets(cdpConfig) {
   });
 }
 
-async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting) {
-  const pages = await listEmbeddedBrowserTargets(cdpConfig);
+async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting, bridgePort = 37821, onlyPages = null) {
+  const pages = Array.isArray(onlyPages) ? onlyPages : await listEmbeddedBrowserTargets(cdpConfig);
   if (pages.length === 0) return { applied: 0, pages: [] };
+
+  const wheelHelper = `
+    (function installMavityWheelZoom() {
+      if (window.__MAVITY_WHEEL_ZOOM__) return;
+      const BRIDGE = 'http://127.0.0.1:${Number(bridgePort) || 37821}';
+      let hudTimer = null;
+      let syncTimer = null;
+
+      function showHud(z) {
+        let hud = document.getElementById('mavity-page-zoom-hud');
+        if (!hud) {
+          hud = document.createElement('div');
+          hud.id = 'mavity-page-zoom-hud';
+          hud.style.cssText =
+            'position:fixed;top:14px;right:14px;z-index:2147483647;' +
+            'padding:5px 11px;border-radius:999px;' +
+            'background:rgba(20,22,26,0.82);color:#fff;' +
+            'font:600 12px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;' +
+            'letter-spacing:0.2px;box-shadow:0 4px 14px rgba(0,0,0,0.22);' +
+            'backdrop-filter:blur(8px);pointer-events:none;' +
+            'opacity:0;transition:opacity 0.16s ease;';
+          (document.body || document.documentElement).appendChild(hud);
+        }
+        hud.textContent = Math.round(z * 100) + '%';
+        hud.style.opacity = '1';
+        clearTimeout(hudTimer);
+        hudTimer = setTimeout(() => {
+          if (hud) hud.style.opacity = '0';
+        }, 950);
+      }
+
+      function syncToBridge(z) {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => {
+          try {
+            fetch(BRIDGE + '/api/browser/zoom', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ zoom: z, fromPage: true })
+            }).catch(() => {});
+          } catch (_) {}
+        }, 160);
+      }
+
+      function getCurrentZoom() {
+        const raw = parseFloat(document.documentElement.style.zoom);
+        return Number.isFinite(raw) && raw > 0 ? raw : 1;
+      }
+
+      function setManualZoom(nextZ) {
+        if (window.__MAVITY_AUTO_FIT__) {
+          window.__MAVITY_AUTO_FIT__.destroy();
+        }
+        const clamped = Math.max(0.35, Math.min(2.5, Number(nextZ.toFixed(2))));
+        document.documentElement.style.zoom = Math.abs(clamped - 1) < 0.005 ? '' : String(clamped);
+        window.__MAVITY_PAGE_ZOOM__ = clamped;
+        showHud(clamped);
+        syncToBridge(clamped);
+      }
+
+      function onWheel(ev) {
+        if (!ev.ctrlKey && !ev.metaKey) return;
+        if (!ev.deltaY) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const cur = getCurrentZoom();
+        const step = ev.deltaY < 0 ? 0.05 : -0.05;
+        setManualZoom(cur + step);
+      }
+
+      function onKeyDown(ev) {
+        if (!ev.ctrlKey && !ev.metaKey) return;
+        if (ev.key === '0') {
+          ev.preventDefault();
+          setManualZoom(1);
+        } else if (ev.key === '=' || ev.key === '+') {
+          ev.preventDefault();
+          setManualZoom(getCurrentZoom() + 0.1);
+        } else if (ev.key === '-') {
+          ev.preventDefault();
+          setManualZoom(getCurrentZoom() - 0.1);
+        }
+      }
+
+      window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+      window.addEventListener('keydown', onKeyDown, { capture: true });
+      window.__MAVITY_WHEEL_ZOOM__ = {
+        setManualZoom,
+        destroy() {
+          window.removeEventListener('wheel', onWheel, { capture: true });
+          window.removeEventListener('keydown', onKeyDown, { capture: true });
+          delete window.__MAVITY_WHEEL_ZOOM__;
+        }
+      };
+    })();
+  `;
 
   const expr = zoomSetting === 'auto'
     ? `(function() {
+        ${wheelHelper}
         if (!window.__MAVITY_AUTO_FIT__) {
           const calcBaseWidth = () => {
             const prev = document.documentElement.style.zoom;
@@ -373,11 +470,12 @@ async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting) {
         return 'auto';
       })();`
     : `(function() {
+        ${wheelHelper}
         if (window.__MAVITY_AUTO_FIT__) {
           window.__MAVITY_AUTO_FIT__.destroy();
         }
         const z = ${Number(zoomSetting) || 1};
-        document.documentElement.style.zoom = z === 1 ? '' : String(z);
+        document.documentElement.style.zoom = Math.abs(z - 1) < 0.005 ? '' : String(z);
         return z;
       })();`;
 
@@ -454,7 +552,8 @@ function startLocalBridge(config = {}) {
   const fileWatchers = new Map();
   let mdDebounce = null;
   let activeThemePayload = null;
-  let activeBrowserZoom = 'auto'; // number (0.5..1.5) or 'auto' (live resize-synced fit)
+  let activeBrowserZoom = 'auto'; // number (0.35..2.5) or 'auto' (live resize-synced fit)
+  const knownBrowserTargets = new Map(); // targetId -> url (auto-attach wheel zoom on new/navigated pages)
   const externalTaskSources = new Map(); // source -> { updatedAt, tasks: [...] }
 
   function getAllActiveAndDoneReminders() {
@@ -674,6 +773,15 @@ function startLocalBridge(config = {}) {
       // --- Embedded Browser Zoom Endpoints ---
       if (req.method === 'GET' && pathname === '/api/browser/status') {
         const pages = await listEmbeddedBrowserTargets(config.cdp);
+        const activeIds = new Set(pages.map((p) => p.id));
+        for (const id of knownBrowserTargets.keys()) {
+          if (!activeIds.has(id)) knownBrowserTargets.delete(id);
+        }
+        const newlyOpened = pages.filter((p) => knownBrowserTargets.get(p.id) !== p.url);
+        if (newlyOpened.length > 0) {
+          for (const p of newlyOpened) knownBrowserTargets.set(p.id, p.url);
+          applyZoomToEmbeddedBrowsers(config.cdp, activeBrowserZoom, port, newlyOpened).catch(() => {});
+        }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({
           ok: true,
@@ -687,9 +795,13 @@ function startLocalBridge(config = {}) {
         const body = await readJsonBody(req);
         const nextZoom = body.zoom === 'auto'
           ? 'auto'
-          : Math.max(0.5, Math.min(1.5, Number(body.zoom) || 1));
+          : Math.max(0.35, Math.min(2.5, Number(body.zoom) || 1));
         activeBrowserZoom = nextZoom;
-        const result = await applyZoomToEmbeddedBrowsers(config.cdp, activeBrowserZoom);
+        if (body.fromPage) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: true, zoom: activeBrowserZoom, syncedFromPage: true }));
+        }
+        const result = await applyZoomToEmbeddedBrowsers(config.cdp, activeBrowserZoom, port);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, zoom: activeBrowserZoom, ...result }));
       }
