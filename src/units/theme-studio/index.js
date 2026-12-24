@@ -760,7 +760,7 @@ function mount(ctx) {
   }
   document.addEventListener('click', onDocumentClick);
 
-  document.body.appendChild(fab);
+  (ctx.getDock ? ctx.getDock() : document.body).appendChild(fab);
   document.body.appendChild(panel);
   document.body.appendChild(fileInput);
   document.body.appendChild(imgActionBtn);

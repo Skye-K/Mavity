@@ -170,10 +170,7 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
 
 /* Floating trigger pill matching Antigravity native chrome */
 #mavity-theme-fab {
-  position: fixed;
-  right: 88px;
-  bottom: 10px;
-  z-index: 2147483641;
+  order: 30;
   display: inline-flex;
   align-items: center;
   gap: 5px;

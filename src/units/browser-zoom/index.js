@@ -106,7 +106,7 @@ function mount(ctx) {
     }
   });
 
-  document.body.appendChild(bar);
+  (ctx.getDock ? ctx.getDock() : document.body).appendChild(bar);
   render();
   checkStatus();
   const pollTimer = setInterval(checkStatus, 3000);

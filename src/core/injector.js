@@ -195,16 +195,37 @@ class Injector {
     existing.forEach((el) => el.remove());
   }
 
+  function getDock() {
+    let dock = document.getElementById('mavity-bottom-dock');
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.id = 'mavity-bottom-dock';
+      (document.body || document.documentElement).appendChild(dock);
+    }
+    return dock;
+  }
+
   function mountBadge() {
     removeBadge();
     if (!runtimeCfg.showBadge) return;
 
     const style = injectStyle('mavity-badge', \`
-      #mavity-status-badge {
+      #mavity-bottom-dock {
         position: fixed;
         right: 12px;
         bottom: 10px;
-        z-index: 2147483640;
+        z-index: 2147483641;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        pointer-events: none;
+      }
+      #mavity-bottom-dock > * {
+        pointer-events: auto;
+        flex-shrink: 0;
+      }
+      #mavity-status-badge {
+        order: 40;
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -326,7 +347,7 @@ class Injector {
         api.enableAll();
       }
     });
-    (document.body || document.documentElement).appendChild(badge);
+    getDock().appendChild(badge);
     return style;
   }
 
@@ -346,6 +367,8 @@ class Injector {
   function removeBadge() {
     const existing = document.getElementById('mavity-status-badge');
     if (existing) existing.remove();
+    const dock = document.getElementById('mavity-bottom-dock');
+    if (dock && dock.childElementCount === 0) dock.remove();
     removeStyle('mavity-badge');
   }
 
@@ -356,6 +379,7 @@ class Injector {
       get locale() { return currentLocale; },
       createTranslator,
       icon: renderIcon,
+      getDock,
       log: (...args) => log('[' + entry.name + ']', ...args),
       debug: (...args) => debugLog('[' + entry.name + ']', ...args),
       injectStyle: (cssText) => injectStyle('unit-' + entry.name, cssText),

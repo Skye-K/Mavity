@@ -3,10 +3,7 @@
  */
 
 #mavity-browser-zoom-bar {
-  position: fixed;
-  right: 236px;
-  bottom: 10px;
-  z-index: 2147483641;
+  order: 10;
   display: none;
   align-items: center;
   gap: 2px;

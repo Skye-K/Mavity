@@ -3,10 +3,7 @@
  */
 
 #mavity-files-fab {
-  position: fixed;
-  right: 162px;
-  bottom: 10px;
-  z-index: 2147483641;
+  order: 20;
   display: inline-flex;
   align-items: center;
   gap: 5px;

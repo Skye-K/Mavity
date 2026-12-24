@@ -371,7 +371,7 @@ function mount(ctx) {
     }
   }, 1500);
 
-  document.body.appendChild(fab);
+  (ctx.getDock ? ctx.getDock() : document.body).appendChild(fab);
   document.body.appendChild(panel);
 
   window.__MAVITY_FILES__ = {
