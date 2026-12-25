@@ -181,54 +181,69 @@
   gap: 8px;
 }
 
-/* Ko-fi / Coffee pill button (themed to Mavity accent) */
+/* Ko-fi / Coffee refined pill button */
 .mavity-sp-kofi-btn {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 156px;
-  padding: 10px 20px;
-  border-radius: 12px;
-  border: none;
-  background: linear-gradient(135deg, var(--primary, #2f75c3), color-mix(in srgb, var(--primary, #2f75c3) 78%, #000000));
-  color: var(--primary-foreground, #ffffff);
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary, #2f75c3) 32%, transparent);
-  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .mavity-sp-kofi-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--primary, #2f75c3) 42%, transparent);
-  filter: brightness(1.06);
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 45%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--primary, #2f75c3) 14%, rgba(0, 0, 0, 0.08));
+  color: var(--primary, #2f75c3);
 }
 
 .mavity-sp-kofi-btn.mavity-disabled {
-  opacity: 0.72;
+  opacity: 0.6;
   cursor: default;
 }
 
 .mavity-sp-kofi-btn.mavity-disabled:hover {
   transform: none;
+  color: var(--foreground, #0a0a0c);
 }
 
-.mavity-sp-kofi-top {
-  font-size: 10px;
-  font-weight: 500;
-  opacity: 0.92;
-  line-height: 1.2;
-}
-
-.mavity-sp-kofi-brand {
+.mavity-sp-kofi-icon {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.3px;
-  line-height: 1.25;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(249, 115, 22, 0.12);
+  color: #ea580c;
+  flex-shrink: 0;
+}
+
+.mavity-sp-kofi-label {
+  letter-spacing: 0.1px;
+}
+
+.mavity-sp-kofi-ext {
+  display: inline-flex;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.mavity-sp-kofi-btn:hover .mavity-sp-kofi-ext {
+  opacity: 1;
+  transform: translate(1px, -1px);
 }
 
 .mavity-sp-sub-link {

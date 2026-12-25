@@ -195,12 +195,14 @@ function mount(ctx) {
             '<div class="mavity-sp-card-content">' +
               (coffeeHref
                 ? '<a class="mavity-sp-kofi-btn" href="' + escapeHtml(coffeeHref) + '" target="_blank" rel="noopener noreferrer">' +
-                    '<span class="mavity-sp-kofi-top">' + t('kofiTop') + '</span>' +
-                    '<span class="mavity-sp-kofi-brand">' + ctx.icon('coffee', { size: 17, strokeWidth: 1.8 }) + '<span>' + (hasKofi ? t('kofiBrand') : t('afdianLabel')) + '</span></span>' +
-                  '</a>'
+                    '<span class="mavity-sp-kofi-icon">' + ctx.icon('coffee', { size: 15, strokeWidth: 1.6 }) + '</span>' +
+                    '<span class="mavity-sp-kofi-label">' + (hasKofi ? t('kofiCta') : t('afdianLabel')) + '</span>' +
+                    '<span class="mavity-sp-kofi-ext">' + ctx.icon('external-link', { size: 13 }) + '</span>' +
+                  '</a>' +
+                  '<span class="mavity-sp-qr-hint">' + t('kofiNote') + '</span>'
                 : '<button type="button" class="mavity-sp-kofi-btn mavity-disabled" disabled>' +
-                    '<span class="mavity-sp-kofi-top">' + t('kofiTop') + '</span>' +
-                    '<span class="mavity-sp-kofi-brand">' + ctx.icon('coffee', { size: 17, strokeWidth: 1.8 }) + '<span>' + t('kofiBrand') + '</span></span>' +
+                    '<span class="mavity-sp-kofi-icon">' + ctx.icon('coffee', { size: 15, strokeWidth: 1.6 }) + '</span>' +
+                    '<span class="mavity-sp-kofi-label">' + t('kofiCta') + '</span>' +
                   '</button>' +
                   '<span class="mavity-sp-qr-hint">' + t('linkPending') + '</span>') +
               (hasKofi && hasAfdian
