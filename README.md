@@ -23,10 +23,8 @@
 ```text
 Mavity/
 ├── package.json
-├── config.json                 # 全局默认配置（受 Git 管理）
-├── config.local.json           # 个人本地配置（自动 git-ignored，覆盖 config.json）
+├── config.json                 # 全局默认配置
 ├── assets/                     # 内置静态资源（如微信赞赏码）
-├── docs/                       # 官网落地页与使用指南（GitHub Pages）
 ├── src/
 │   ├── core/
 │   │   ├── cdp-client.js       # 自动发现 DevToolsActivePort 并精准连接 Antigravity 主窗口
