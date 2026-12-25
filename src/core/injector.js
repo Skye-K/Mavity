@@ -272,6 +272,7 @@ class Injector {
       #mavity-stats-panel,
       #mavity-capture-box,
       #mavity-palette-box,
+      #mavity-sponsor-modal,
       #mavity-island {
         background: var(--background, var(--glass, #ffffff)) !important;
         color: var(--foreground, #0a0a0c) !important;

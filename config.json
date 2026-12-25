@@ -26,6 +26,7 @@
     "privacy-blur",
     "dynamic-island",
     "browser-zoom",
+    "sponsor",
     "control-center"
   ],
   "projectFiles": {
@@ -126,6 +127,13 @@
       "enabled": true,
       "bridgeUrl": "http://127.0.0.1:37821",
       "defaultZoom": "auto"
+    },
+    "sponsor": {
+      "enabled": true,
+      "kofiUrl": "",
+      "afdianUrl": "",
+      "wechatQr": "",
+      "supportersUrl": ""
     },
     "control-center": {
       "enabled": true
