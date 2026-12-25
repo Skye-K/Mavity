@@ -172,20 +172,27 @@ function insertIntoChatComposer(text, autoSend) {
   if (!autoSend) return Promise.resolve(true);
 
   return new Promise((resolve) => {
-    setTimeout(() => {
+    const deadline = Date.now() + 1200;
+    const trySend = () => {
       const sendBtn =
-        box.querySelector('button[type="submit"]:not([disabled])') ||
-        box.querySelector('button[aria-label*="Send" i]:not([disabled])') ||
-        box.querySelector('button[aria-label*="发送"]:not([disabled])');
+        box.querySelector('[data-testid="send-button"]:not([disabled])') ||
+        box.querySelector('button.agy-send-button:not([disabled])') ||
+        box.querySelector('button[type="submit"]:not([disabled])');
       if (sendBtn) {
         sendBtn.click();
-      } else {
+        setTimeout(() => resolve(true), 320);
+        return;
+      }
+      if (Date.now() > deadline) {
         editable.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
         );
+        setTimeout(() => resolve(true), 320);
+        return;
       }
-      setTimeout(() => resolve(true), 240);
-    }, 100);
+      setTimeout(trySend, 60);
+    };
+    setTimeout(trySend, 100);
   });
 }
 
