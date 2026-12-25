@@ -162,8 +162,24 @@ function mount(ctx) {
     const diDesktopMode = diCfg.desktopMode || 'background';
     const locSetting = getSavedLocaleSetting();
 
-    const opt = (val, cur, label) =>
-      '<option value="' + val + '"' + (val === cur ? ' selected' : '') + '>' + label + '</option>';
+    const renderDropdown = (cfgKey, curVal, items) => {
+      const active = items.find((it) => it.val === curVal) || items[0];
+      const menuHtml = items.map((it) =>
+        '<button type="button" class="mavity-cc-dd-item' + (it.val === curVal ? ' mavity-selected' : '') + '" data-cc-dd-key="' + cfgKey + '" data-cc-dd-val="' + it.val + '">' +
+          '<span>' + it.label + '</span>' +
+          (it.val === curVal ? ctx.icon('check', { size: 12 }) : '') +
+        '</button>'
+      ).join('');
+      return (
+        '<div class="mavity-cc-dd" data-cc-dd="' + cfgKey + '">' +
+          '<button type="button" class="mavity-cc-dd-trigger" data-cc-dd-trigger="' + cfgKey + '">' +
+            '<span>' + active.label + '</span>' +
+            '<span class="mavity-cc-dd-arrow">' + ctx.icon('chevron-down', { size: 12 }) + '</span>' +
+          '</button>' +
+          '<div class="mavity-cc-dd-menu">' + menuHtml + '</div>' +
+        '</div>'
+      );
+    };
 
     panel.innerHTML =
       '<div class="mavity-cc-header">' +
@@ -193,30 +209,30 @@ function mount(ctx) {
         '<div class="mavity-cc-label">' + t('sidebarSettings') + '</div>' +
         '<div class="mavity-cc-field">' +
           '<span>' + t('folderPosition') + '</span>' +
-          '<select class="mavity-cc-select" data-st-cfg="folderPosition">' +
-            opt('top', fPos, t('posTop')) +
-            opt('bottom', fPos, t('posBottom')) +
-            opt('inline', fPos, t('posInline')) +
-          '</select>' +
+          renderDropdown('folderPosition', fPos, [
+            { val: 'top', label: t('posTop') },
+            { val: 'bottom', label: t('posBottom') },
+            { val: 'inline', label: t('posInline') }
+          ]) +
         '</div>' +
         '<div class="mavity-cc-field">' +
           '<span>' + t('folderSort') + '</span>' +
-          '<select class="mavity-cc-select" data-st-cfg="folderSort">' +
-            opt('recent', fSort, t('sortRecent')) +
-            opt('oldest', fSort, t('sortOldest')) +
-            opt('name-asc', fSort, t('sortNameAsc')) +
-            opt('name-desc', fSort, t('sortNameDesc')) +
-            opt('count-desc', fSort, t('sortCountDesc')) +
-          '</select>' +
+          renderDropdown('folderSort', fSort, [
+            { val: 'recent', label: t('sortRecent') },
+            { val: 'oldest', label: t('sortOldest') },
+            { val: 'name-asc', label: t('sortNameAsc') },
+            { val: 'name-desc', label: t('sortNameDesc') },
+            { val: 'count-desc', label: t('sortCountDesc') }
+          ]) +
         '</div>' +
         '<div class="mavity-cc-field">' +
           '<span>' + t('itemSort') + '</span>' +
-          '<select class="mavity-cc-select" data-st-cfg="folderItemSort">' +
-            opt('recent', iSort, t('sortRecent')) +
-            opt('oldest', iSort, t('sortOldest')) +
-            opt('name-asc', iSort, t('sortNameAsc')) +
-            opt('name-desc', iSort, t('sortNameDesc')) +
-          '</select>' +
+          renderDropdown('folderItemSort', iSort, [
+            { val: 'recent', label: t('sortRecent') },
+            { val: 'oldest', label: t('sortOldest') },
+            { val: 'name-asc', label: t('sortNameAsc') },
+            { val: 'name-desc', label: t('sortNameDesc') }
+          ]) +
         '</div>' +
       '</div>' +
       '<div class="mavity-cc-section">' +
@@ -295,6 +311,29 @@ function mount(ctx) {
   }
 
   panel.addEventListener('click', (ev) => {
+    const ddItem = ev.target.closest('[data-cc-dd-key]');
+    if (ddItem) {
+      const key = ddItem.getAttribute('data-cc-dd-key');
+      const val = ddItem.getAttribute('data-cc-dd-val');
+      window.__MAVITY__.updateUnitConfig('sidebar-tree', { [key]: val });
+      renderPanel();
+      updateDiagUI();
+      return;
+    }
+
+    const ddTrigger = ev.target.closest('[data-cc-dd-trigger]');
+    if (ddTrigger) {
+      const wrap = ddTrigger.closest('.mavity-cc-dd');
+      const wasOpen = wrap && wrap.classList.contains('mavity-dd-open');
+      panel.querySelectorAll('.mavity-cc-dd.mavity-dd-open').forEach((el) => el.classList.remove('mavity-dd-open'));
+      if (wrap && !wasOpen) wrap.classList.add('mavity-dd-open');
+      return;
+    }
+
+    if (!ev.target.closest('.mavity-cc-dd')) {
+      panel.querySelectorAll('.mavity-cc-dd.mavity-dd-open').forEach((el) => el.classList.remove('mavity-dd-open'));
+    }
+
     const closeBtn = ev.target.closest('[data-action="close"]');
     if (closeBtn) {
       setOpen(false);

@@ -208,6 +208,97 @@
   border-color: var(--primary, #2f75c3);
 }
 
+/* Custom Theme-Adaptive Dropdown Popover */
+.mavity-cc-dd {
+  position: relative;
+  min-width: 112px;
+}
+
+.mavity-cc-dd-trigger {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mavity-cc-dd-trigger:hover,
+.mavity-cc-dd.mavity-dd-open .mavity-cc-dd-trigger {
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 50%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #2f75c3) 14%, transparent);
+}
+
+.mavity-cc-dd-arrow {
+  display: inline-flex;
+  color: var(--muted-foreground, #71717a);
+  transition: transform 0.16s ease;
+}
+
+.mavity-cc-dd.mavity-dd-open .mavity-cc-dd-arrow {
+  transform: rotate(180deg);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-cc-dd-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: 136px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--mavity-surface-solid, var(--onyx-raised, var(--card, #ffffff)));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 20%, var(--border, rgba(10, 10, 12, 0.12)));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mavity-cc-dd.mavity-dd-open .mavity-cc-dd-menu {
+  display: flex;
+}
+
+.mavity-cc-dd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.mavity-cc-dd-item:hover {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 10%, transparent);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-cc-dd-item.mavity-selected {
+  background: color-mix(in srgb, var(--primary, #2f75c3) 14%, transparent);
+  color: var(--primary, #2f75c3);
+  font-weight: 600;
+}
+
 .mavity-cc-seg {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
