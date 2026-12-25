@@ -26,6 +26,7 @@
     "privacy-blur",
     "dynamic-island",
     "browser-zoom",
+    "browser-vault",
     "sponsor",
     "control-center"
   ],
@@ -127,6 +128,10 @@
       "enabled": true,
       "bridgeUrl": "http://127.0.0.1:37821",
       "defaultZoom": "auto"
+    },
+    "browser-vault": {
+      "enabled": true,
+      "bridgeUrl": "http://127.0.0.1:37821"
     },
     "sponsor": {
       "enabled": true,

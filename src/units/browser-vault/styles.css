@@ -1,0 +1,302 @@
+/* Mavity Unit: browser-vault
+ * Compact floating dock pill (visible when embedded browser is open) + theme-adaptive vault popover.
+ */
+
+#mavity-vault-fab {
+  order: 15;
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--secondary-foreground, #3f3f46);
+  background: var(--glass, var(--card, #ffffff));
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.09)));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  user-select: none;
+  opacity: 0.84;
+  transition: opacity 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
+}
+
+#mavity-vault-fab.mavity-bv-visible {
+  display: inline-flex;
+}
+
+#mavity-vault-fab:hover,
+#mavity-vault-fab.mavity-open {
+  opacity: 1;
+  color: var(--foreground, #0a0a0c);
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 40%, transparent);
+  transform: translateY(-1px);
+}
+
+#mavity-vault-fab .mavity-bv-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary, #3d7a5a);
+  display: none;
+}
+
+#mavity-vault-fab.mavity-has-match .mavity-bv-dot {
+  display: inline-block;
+}
+
+#mavity-vault-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 46px;
+  width: 344px;
+  max-height: min(80vh, 600px);
+  overflow-y: auto;
+  z-index: 2147483645;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 14px;
+  padding: 14px;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--foreground, #0a0a0c);
+  background: var(--mavity-surface-solid, var(--card, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 20%, var(--border, rgba(10, 10, 12, 0.1)));
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(20px);
+}
+
+#mavity-vault-panel.mavity-panel-open {
+  display: flex;
+}
+
+#mavity-vault-panel * {
+  box-sizing: border-box;
+}
+
+.mavity-bv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+}
+
+.mavity-bv-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-bv-title svg {
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-bv-close {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mavity-bv-close:hover {
+  background: var(--secondary, rgba(10, 10, 12, 0.06));
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-bv-sec-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #71717a);
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mavity-bv-host-badge {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+  color: var(--primary, #2f75c3);
+  max-width: 185px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-bv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mavity-bv-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+  background: var(--muted, rgba(10, 10, 12, 0.035));
+}
+
+.mavity-bv-item.mavity-match {
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 34%, transparent);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 6%, var(--muted, rgba(10, 10, 12, 0.03)));
+}
+
+.mavity-bv-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.mavity-bv-item-domain {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-bv-item-user {
+  font-size: 11px;
+  color: var(--muted-foreground, #71717a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+
+.mavity-bv-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mavity-bv-fill-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: none;
+  background: var(--primary, #2f75c3);
+  color: var(--primary-foreground, #ffffff);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: filter 0.14s ease, transform 0.1s ease;
+}
+
+.mavity-bv-fill-btn:hover {
+  filter: brightness(1.08);
+}
+
+.mavity-bv-fill-btn:active {
+  transform: scale(0.97);
+}
+
+.mavity-bv-del-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mavity-bv-del-btn:hover {
+  background: rgba(220, 38, 38, 0.1);
+  color: #dc2626;
+}
+
+.mavity-bv-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+  background: var(--muted, rgba(10, 10, 12, 0.03));
+}
+
+.mavity-bv-input {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.mavity-bv-input:focus {
+  border-color: var(--primary, #2f75c3);
+}
+
+.mavity-bv-save-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: none;
+  background: var(--primary, #2f75c3);
+  color: var(--primary-foreground, #ffffff);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+.mavity-bv-save-btn:hover {
+  filter: brightness(1.06);
+}
+
+.mavity-bv-empty {
+  font-size: 11px;
+  color: var(--muted-foreground, #71717a);
+  text-align: center;
+  padding: 10px 8px;
+  border-radius: 8px;
+  border: 1px dashed var(--border, rgba(10, 10, 12, 0.12));
+}
+
+.mavity-bv-status {
+  font-size: 11px;
+  color: var(--primary, #2f75c3);
+  min-height: 15px;
+}
+
+.mavity-bv-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border, rgba(10, 10, 12, 0.08));
+  font-size: 10.5px;
+  color: var(--muted-foreground, #71717a);
+}

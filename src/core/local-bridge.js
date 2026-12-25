@@ -23,6 +23,7 @@ const { spawn, exec } = require('child_process');
 const { fetchCdpTargets } = require('./cdp-client');
 const { logger, LOGS_DIR } = require('./logger');
 const { syncItemsToICloud, discoverICloudCalendars } = require('./icloud-caldav');
+const vaultStore = require('./vault-store');
 const { buildIcs } = require('../units/calendar-sync/ics');
 const { parseMarkdownReminders } = require('../units/calendar-sync/markdown-parser');
 
@@ -640,6 +641,121 @@ async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting, bridgePort = 
   };
 }
 
+async function fillCredentialsOnEmbeddedBrowser(cdpConfig, entry, targetUrl = '') {
+  const pages = await listEmbeddedBrowserTargets(cdpConfig);
+  if (pages.length === 0) return { ok: false, error: 'No embedded browser tab open' };
+
+  const pickHost = (u) => {
+    try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ''; }
+  };
+
+  let matchingPages = pages.filter((p) => vaultStore.domainMatches(entry.domain, pickHost(p.url)));
+  if (targetUrl) {
+    const exact = matchingPages.filter((p) => p.url === targetUrl);
+    if (exact.length > 0) matchingPages = exact;
+  }
+  if (matchingPages.length === 0) {
+    return { ok: false, error: 'Current browser tab domain does not match ' + entry.domain };
+  }
+
+  const uJson = JSON.stringify(String(entry.username || ''));
+  const pJson = JSON.stringify(String(entry.password || ''));
+
+  const expr = `
+    (function mavityVaultFill() {
+      const userVal = ${uJson};
+      const passVal = ${pJson};
+
+      function isVisible(el) {
+        if (!el || el.disabled || el.readOnly) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 10 || r.height < 10) return false;
+        const cs = getComputedStyle(el);
+        return cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0';
+      }
+
+      function setNativeValue(input, val) {
+        const proto = window.HTMLInputElement && window.HTMLInputElement.prototype;
+        const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+        if (desc && typeof desc.set === 'function') {
+          desc.set.call(input, val);
+        } else {
+          input.value = val;
+        }
+        input.dispatchEvent(new Event('focus', { bubbles: true }));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      function fillInDoc(doc) {
+        let filledUser = false;
+        let filledPass = false;
+        const inputs = Array.from(doc.querySelectorAll('input')).filter(isVisible);
+        const passInputs = inputs.filter((el) => (el.type || '').toLowerCase() === 'password');
+        const passEl = passInputs[0] || null;
+
+        let userEl = null;
+        if (passEl) {
+          const scope = passEl.form || passEl.closest('form, [role="dialog"], .login, .auth, main') || doc;
+          const scopedInputs = Array.from(scope.querySelectorAll('input')).filter(isVisible);
+          const idx = scopedInputs.indexOf(passEl);
+          for (let i = (idx > 0 ? idx - 1 : scopedInputs.length - 1); i >= 0; i--) {
+            const t = (scopedInputs[i].type || 'text').toLowerCase();
+            if (['text', 'email', 'tel', 'search'].includes(t) && scopedInputs[i] !== passEl) {
+              userEl = scopedInputs[i];
+              break;
+            }
+          }
+        }
+        if (!userEl) {
+          userEl = inputs.find((el) => {
+            const t = (el.type || 'text').toLowerCase();
+            if (!['text', 'email', 'tel'].includes(t)) return false;
+            const hint = [el.name, el.id, el.autocomplete, el.placeholder, el.getAttribute('aria-label')].join(' ');
+            return /user|account|email|mail|phone|mobile|login|账号|帐号|手机|邮箱|用户名/i.test(hint);
+          }) || null;
+        }
+
+        if (userEl && userVal) {
+          userEl.focus();
+          setNativeValue(userEl, userVal);
+          filledUser = true;
+        }
+        if (passEl && passVal) {
+          passEl.focus();
+          setNativeValue(passEl, passVal);
+          filledPass = true;
+        }
+        return { filledUser, filledPass };
+      }
+
+      let res = fillInDoc(document);
+      if (!res.filledUser && !res.filledPass) {
+        const frames = Array.from(document.querySelectorAll('iframe'));
+        for (const f of frames) {
+          try {
+            if (f.contentDocument) {
+              const r = fillInDoc(f.contentDocument);
+              if (r.filledUser || r.filledPass) {
+                res = r;
+                break;
+              }
+            }
+          } catch (_) {}
+        }
+      }
+      return JSON.stringify(res);
+    })();
+  `;
+
+  let filledTabs = 0;
+  for (const p of matchingPages) {
+    const ok = await evalOnTargetWs(p.webSocketDebuggerUrl, expr);
+    if (ok) filledTabs++;
+  }
+  return { ok: filledTabs > 0, filledTabs };
+}
+
 function startLocalBridge(config = {}) {
   const syncCfg = Object.assign(
     { port: 37821, calendarName: 'Mavity Reminders', syncIntervalMinutes: 15, icloud: { enabled: false } },
@@ -934,6 +1050,59 @@ function startLocalBridge(config = {}) {
           'Cache-Control': 'no-cache'
         });
         return fs.createReadStream(meta.filePath).pipe(res);
+      }
+
+      // --- Embedded Browser Encrypted Credential Vault Endpoints ---
+      if (req.method === 'GET' && pathname === '/api/vault/status') {
+        const pages = await listEmbeddedBrowserTargets(config.cdp);
+        const hosts = pages.map((p) => {
+          try { return new URL(p.url).hostname.toLowerCase(); } catch (_) { return ''; }
+        }).filter(Boolean);
+        const activeHost = hosts[0] || '';
+        const entries = vaultStore.listSanitized(activeHost);
+        const matchingCount = entries.filter((e) => hosts.some((h) => vaultStore.domainMatches(e.domain, h))).length;
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({
+          ok: true,
+          hasBrowserTab: pages.length > 0,
+          activeHost,
+          activeHosts: Array.from(new Set(hosts)),
+          matchingCount,
+          engine: vaultStore.getEngineName(),
+          entries
+        }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/save') {
+        const body = await readJsonBody(req);
+        const id = vaultStore.upsertEntry({
+          id: body.id || '',
+          domain: body.domain || '',
+          label: body.label || '',
+          username: body.username || '',
+          password: body.password || ''
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, id }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/delete') {
+        const body = await readJsonBody(req);
+        const deleted = vaultStore.deleteEntry(String(body.id || ''));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, deleted }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/fill') {
+        const body = await readJsonBody(req);
+        const secret = vaultStore.getSecretById(String(body.id || ''));
+        if (!secret) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Credential not found' }));
+        }
+        const result = await fillCredentialsOnEmbeddedBrowser(config.cdp, secret, body.targetUrl || '');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(result));
       }
 
       // --- Embedded Browser Zoom Endpoints ---
