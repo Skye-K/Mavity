@@ -390,6 +390,7 @@ function mount(ctx) {
 
     const quickBtn = ev.target.closest('[data-quick]');
     if (quickBtn) {
+      ev.stopPropagation();
       const action = quickBtn.getAttribute('data-quick');
       setOpen(false);
       if (action === 'theme') {
