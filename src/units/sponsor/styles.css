@@ -29,9 +29,10 @@
   border-radius: 16px;
   overflow: hidden;
   color: var(--foreground, #0a0a0c);
-  background: var(--background, var(--card, #ffffff));
-  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.1)));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(24px);
   animation: mavity-sp-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
