@@ -321,6 +321,7 @@ function mount(ctx) {
       for (const [k, v] of Object.entries(mergedVars)) {
         declarations.push(k + ': ' + v + ' !important;');
       }
+      declarations.push('--mavity-surface-solid: ' + (mergedVars['--background'] || mergedVars['--card'] || '#ffffff') + ' !important;');
 
       // Unify common third-party Antigravity plugin CSS tokens in main DOM
       if (cfg.syncThirdPartyPlugins !== false) {
@@ -358,6 +359,7 @@ function mount(ctx) {
       const isDark = detectNativeIsDark();
       const surfRgb = isDark ? '20, 21, 26' : '255, 255, 255';
       const sideRgb = isDark ? '16, 17, 22' : '250, 250, 250';
+      declarations.push('--mavity-surface-solid: ' + (isDark ? '#181a20' : '#ffffff') + ' !important;');
       declarations.push('--background: transparent !important;');
       declarations.push('--shell: transparent !important;');
       declarations.push('--content: rgba(' + surfRgb + ', ' + alpha + ') !important;');

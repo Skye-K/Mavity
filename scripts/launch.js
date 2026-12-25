@@ -60,6 +60,8 @@ async function run() {
   let reconnectTimer = null;
   let healthTimer = null;
   let watchers = [];
+  let lastConnectErrorKey = '';
+  let suppressedErrorCount = 0;
 
   if (!args.once) {
     bridge = startLocalBridge(config);
@@ -89,6 +91,11 @@ async function run() {
     client = new CDPClient(config.cdp);
     try {
       const { target, port } = await client.connect();
+      if (suppressedErrorCount > 0) {
+        logger.info('cdp', `Reconnected to Antigravity after ${suppressedErrorCount} waiting cycle(s).`);
+      }
+      lastConnectErrorKey = '';
+      suppressedErrorCount = 0;
       logger.info('cdp', `Connected to Antigravity on port ${port}`);
       logger.info('cdp', `Target: "${target.title}" (${target.url})`);
 
@@ -134,14 +141,31 @@ async function run() {
         logger.warn('cdp', `CDP error: ${err.message}`);
       });
     } catch (err) {
-      logger.error('cdp', `Connection failed: ${err.message}`);
+      const msg = String(err && err.message ? err.message : err);
+      const isIdleWait = /ECONNREFUSED|No Antigravity|fetch failed/i.test(msg);
+      const isTransientTimeout = /timed out|WebSocket closed/i.test(msg);
+      const errKey = isIdleWait ? 'idle-wait' : (isTransientTimeout ? 'transient-timeout' : msg);
+
+      if (errKey !== lastConnectErrorKey) {
+        lastConnectErrorKey = errKey;
+        suppressedErrorCount = 0;
+        if (isIdleWait) {
+          logger.info('cdp', `Waiting for Antigravity to start (${msg})...`);
+        } else if (isTransientTimeout) {
+          logger.warn('cdp', `Antigravity temporarily unresponsive (${msg}), retrying...`);
+        } else {
+          logger.error('cdp', `Connection failed: ${msg}`);
+        }
+      } else {
+        suppressedErrorCount++;
+      }
+
       if (args.once) {
         console.error(
           '[Mavity] Tip: Launch Antigravity with --remote-debugging-port=9222 --remote-allow-origins=*'
         );
         process.exit(1);
       }
-      console.log(`[Mavity] Retrying in ${reconnectIntervalMs}ms...`);
       scheduleReconnect();
     }
   }

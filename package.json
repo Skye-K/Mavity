@@ -1,9 +1,18 @@
 {
   "name": "mavity",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Mavity — A modular enhancement toolkit for Antigravity",
   "author": "凯风 (kaifeng) <skye-k1808@outlook.com>",
   "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://skye-k.github.io/Mavity/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Skye-K/Mavity.git"
+  },
+  "funding": {
+    "type": "ko-fi",
+    "url": "https://ko-fi.com/skyekai"
+  },
   "main": "scripts/launch.js",
   "scripts": {
     "start": "node scripts/launch.js",

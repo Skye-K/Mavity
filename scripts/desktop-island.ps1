@@ -66,13 +66,54 @@ public static class MavityWin32 {
   [DllImport("user32.dll")]
   public static extern short GetAsyncKeyState(int vKey);
 
+  [DllImport("user32.dll")]
+  public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+  [DllImport("user32.dll", CharSet = CharSet.Auto)]
+  public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
   public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+  public const int GWL_EXSTYLE = -20;
+  public const int WS_EX_TOPMOST = 0x00000008;
   public const uint SWP_NOSIZE = 0x0001;
   public const uint SWP_NOMOVE = 0x0002;
   public const uint SWP_NOACTIVATE = 0x0010;
   public const uint SWP_SHOWWINDOW = 0x0040;
 }
 "@
+
+function Test-IsScreenshotOverlay {
+  param([IntPtr]$Hwnd, [string]$ProcName)
+  if ($ProcName -imatch '^(Snipaste|ScreenClippingHost|SnippingTool|PixPin|ShareX|FSCapture|Flameshot|Greenshot|Lightshot|WeChatScreenShot)$') {
+    return $true
+  }
+  try {
+    $root = [MavityWin32]::GetAncestor($Hwnd, 2)
+    if ($root -eq [IntPtr]::Zero) { $root = $Hwnd }
+    $sb = New-Object System.Text.StringBuilder 128
+    [void][MavityWin32]::GetClassName($root, $sb, $sb.Capacity)
+    $cls = $sb.ToString()
+    if ($cls -imatch 'Snapshot|ScreenShot|ScreenCapture|CaptureWnd|ClipWnd|ScreenClip') {
+      return $true
+    }
+    if ($ProcName -imatch '^(WeChat|Weixin|QQ|TIM|WXWork|DingTalk|Feishu|Lark)$') {
+      $exStyle = [MavityWin32]::GetWindowLong($root, [MavityWin32]::GWL_EXSTYLE)
+      if (($exStyle -band [MavityWin32]::WS_EX_TOPMOST) -ne 0) {
+        $r = New-Object MavityWin32+RECT
+        if ([MavityWin32]::GetWindowRect($root, [ref]$r)) {
+          $rw = $r.Right - $r.Left
+          $rh = $r.Bottom - $r.Top
+          $sw = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+          $sh = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+          if ($rw -ge ($sw * 0.92) -and $rh -ge ($sh * 0.92)) {
+            return $true
+          }
+        }
+      }
+    }
+  } catch {}
+  return $false
+}
 
 function Test-AntigravityVisibleOnScreen {
   try {
@@ -87,9 +128,10 @@ function Test-AntigravityVisibleOnScreen {
           if ($fgProc.ProcessName -ieq 'Antigravity' -and -not ([MavityWin32]::IsIconic($fg))) {
             return $true
           }
-          # Transient Windows shell overlays (Alt+Tab switcher, Taskbar, Start Menu):
+          # Transient Windows shell & screenshot tool overlays (Alt+Tab, Taskbar, Start Menu, Snipaste, WeChat/QQ screenshot, etc.):
           # don't pop up Desktop Island if Antigravity isn't minimized!
-          if ($fgProc.ProcessName -imatch '^(explorer|ShellExperienceHost|SearchHost|StartMenuExperienceHost)$') {
+          $isShellOverlay = $fgProc.ProcessName -imatch '^(explorer|ShellExperienceHost|SearchHost|StartMenuExperienceHost)$'
+          if ($isShellOverlay -or (Test-IsScreenshotOverlay -Hwnd $fg -ProcName $fgProc.ProcessName)) {
             $agyP = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
             if ($agyP -and -not ([MavityWin32]::IsIconic($agyP.MainWindowHandle)) -and [MavityWin32]::IsWindowVisible($agyP.MainWindowHandle)) {
               return $true
@@ -130,6 +172,12 @@ function Test-AntigravityVisibleOnScreen {
             [uint32]$hitPid = 0
             [void][MavityWin32]::GetWindowThreadProcessId($hit, [ref]$hitPid)
             if ($hitPid -eq $agy.Id) { return $true }
+            if ($hitPid -ne 0) {
+              $hitProc = Get-Process -Id $hitPid -ErrorAction SilentlyContinue
+              if ($hitProc -and (Test-IsScreenshotOverlay -Hwnd $hit -ProcName $hitProc.ProcessName)) {
+                return $true
+              }
+            }
           }
         }
       }

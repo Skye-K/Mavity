@@ -131,7 +131,17 @@ function selectMainTarget(targets, titleMatch = 'Antigravity') {
 
   const lowerMatch = String(titleMatch || 'Antigravity').toLowerCase();
 
-  // Priority 1: localhost/127.0.0.1 page whose title contains targetTitleMatch
+  // Priority 1a: genuine Antigravity desktop host page (title === "Antigravity" or ends with " - Antigravity", or /c/ route)
+  const exactHost = candidates.find((t) => {
+    const url = String(t.url || '');
+    const title = String(t.title || '').trim().toLowerCase();
+    const isLocal = url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:');
+    if (!isLocal) return false;
+    return title === lowerMatch || title.endsWith(' - ' + lowerMatch) || /\/c\/[a-f0-9-]+/i.test(url);
+  });
+  if (exactHost) return exactHost;
+
+  // Priority 1b: localhost/127.0.0.1 page whose title contains targetTitleMatch
   const exactLocal = candidates.find((t) => {
     const url = String(t.url || '');
     const title = String(t.title || '').toLowerCase();

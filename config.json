@@ -26,6 +26,7 @@
     "privacy-blur",
     "dynamic-island",
     "browser-zoom",
+    "sponsor",
     "control-center"
   ],
   "projectFiles": {
@@ -126,6 +127,14 @@
       "enabled": true,
       "bridgeUrl": "http://127.0.0.1:37821",
       "defaultZoom": "auto"
+    },
+    "sponsor": {
+      "enabled": true,
+      "kofiUrl": "https://ko-fi.com/skyekai",
+      "afdianUrl": "",
+      "wechatQr": "http://127.0.0.1:37821/api/assets/wechat-sponsor-qr.jpg",
+      "supportersUrl": "https://cdn.jsdelivr.net/gh/Skye-K/sponsors-data@main/mavity.json",
+      "supportersFallbackUrl": "https://raw.githubusercontent.com/Skye-K/sponsors-data/main/mavity.json"
     },
     "control-center": {
       "enabled": true

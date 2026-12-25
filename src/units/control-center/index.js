@@ -64,7 +64,16 @@ function mount(ctx) {
       ? window.__MAVITY__.logs()
       : [];
     const allLines = cachedDiag.lines.concat(browserLogs);
-    const errCount = allLines.filter((l) => /\[ERROR\]/i.test(l)).length;
+    // Only count errors from the current active session (since the latest successful injection)
+    let sessionStart = 0;
+    for (let i = cachedDiag.lines.length - 1; i >= 0; i--) {
+      if (cachedDiag.lines[i].includes('Injected runtime')) {
+        sessionStart = i;
+        break;
+      }
+    }
+    const activeSessionLines = cachedDiag.lines.slice(sessionStart).concat(browserLogs);
+    const errCount = activeSessionLines.filter((l) => /\[ERROR\]/i.test(l)).length;
 
     dot.classList.remove('mavity-ok', 'mavity-warn');
     if (!cachedDiag.online) {
@@ -124,7 +133,9 @@ function mount(ctx) {
     const mavity = window.__MAVITY__;
     if (!mavity) return;
 
-    const units = mavity.list().filter((u) => u.name !== 'control-center');
+    const units = mavity.list().filter((u) => u.name !== 'control-center' && u.name !== 'sponsor');
+    const sponsorCfg = mavity.getUnitConfig('sponsor') || {};
+    const sponsorVisible = sponsorCfg.enabled !== false && Boolean(window.__MAVITY_SPONSOR__);
     const unitRowsHtml = units.map((u) => {
       const labelKey = 'unit.' + u.name;
       const descKey = 'unit.' + u.name + '.desc';
@@ -169,6 +180,9 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-quick-btn" data-quick="calendar">' + ctx.icon('calendar', { size: 15 }) + '<span>' + t('openCalendar') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="files">' + ctx.icon('folder-open', { size: 15 }) + '<span>' + t('openFiles') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="stats">' + ctx.icon('bar-chart', { size: 15 }) + '<span>' + t('openStats') + '</span></button>' +
+          (sponsorVisible
+            ? '<button type="button" class="mavity-cc-quick-btn" data-quick="sponsor"><span style="color:#ef4444;display:inline-flex">' + ctx.icon('heart', { size: 15 }) + '</span><span>' + t('openSponsor') + '</span></button>'
+            : '') +
         '</div>' +
       '</div>' +
       '<div class="mavity-cc-section">' +
@@ -414,6 +428,8 @@ function mount(ctx) {
       } else if (action === 'stats') {
         if (!window.__MAVITY_STATS__) window.__MAVITY__.enable('usage-dashboard');
         if (window.__MAVITY_STATS__) window.__MAVITY_STATS__.open();
+      } else if (action === 'sponsor') {
+        if (window.__MAVITY_SPONSOR__) window.__MAVITY_SPONSOR__.open();
       }
       return;
     }

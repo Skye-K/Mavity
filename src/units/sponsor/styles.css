@@ -1,0 +1,543 @@
+/* Mavity Unit: sponsor
+ * Cohesive sponsor & supporters modal inspired by classic open-source sponsor pages.
+ * Fully adapts to Antigravity Light, Dark, and any active Mavity Theme Studio palette.
+ */
+
+#mavity-sponsor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.46);
+  backdrop-filter: blur(6px);
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+#mavity-sponsor-backdrop.mavity-open {
+  display: flex;
+}
+
+#mavity-sponsor-modal {
+  width: min(92vw, 760px);
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  color: var(--foreground, #0a0a0c);
+  background: var(--mavity-surface-solid, var(--card, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 20%, var(--border, rgba(10, 10, 12, 0.12)));
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(24px);
+  animation: mavity-sp-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes mavity-sp-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+#mavity-sponsor-modal * {
+  box-sizing: border-box;
+}
+
+.mavity-sp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px 12px;
+  flex-shrink: 0;
+}
+
+.mavity-sp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-sp-title svg {
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-sp-author-tag {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--primary, #2f75c3);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+}
+
+.mavity-sp-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mavity-sp-icon-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mavity-sp-icon-btn:hover {
+  background: var(--secondary, rgba(10, 10, 12, 0.07));
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-sp-icon-btn.mavity-spinning svg {
+  animation: mavity-sp-spin 0.8s linear infinite;
+}
+
+@keyframes mavity-sp-spin {
+  to { transform: rotate(360deg); }
+}
+
+.mavity-sp-body {
+  padding: 0 20px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mavity-sp-intro {
+  padding: 12px 15px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 14%, var(--border, rgba(10, 10, 12, 0.08)));
+  background: color-mix(in srgb, var(--primary, #2f75c3) 5%, var(--mavity-surface-solid, var(--muted, rgba(10, 10, 12, 0.035))));
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--secondary-foreground, #52525b);
+}
+
+.mavity-sp-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .mavity-sp-methods {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mavity-sp-card {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 18px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 14%, var(--border, rgba(10, 10, 12, 0.09)));
+  background: color-mix(in srgb, var(--primary, #2f75c3) 4%, var(--mavity-surface-solid, var(--muted, rgba(10, 10, 12, 0.025))));
+  min-height: 148px;
+}
+
+.mavity-sp-card-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+  margin-bottom: 12px;
+}
+
+.mavity-sp-card-head .mavity-sp-badge-coffee {
+  color: #a855f7;
+}
+
+.mavity-sp-card-head .mavity-sp-badge-wechat {
+  color: #07c160;
+}
+
+.mavity-sp-card-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Ko-fi / Coffee refined pill button */
+.mavity-sp-kofi-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mavity-sp-kofi-btn:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 45%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--primary, #2f75c3) 14%, rgba(0, 0, 0, 0.08));
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-sp-kofi-btn.mavity-disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.mavity-sp-kofi-btn.mavity-disabled:hover {
+  transform: none;
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-sp-kofi-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(249, 115, 22, 0.12);
+  color: #ea580c;
+  flex-shrink: 0;
+}
+
+.mavity-sp-kofi-label {
+  letter-spacing: 0.1px;
+}
+
+.mavity-sp-kofi-ext {
+  display: inline-flex;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.mavity-sp-kofi-btn:hover .mavity-sp-kofi-ext {
+  opacity: 1;
+  transform: translate(1px, -1px);
+}
+
+.mavity-sp-sub-link {
+  font-size: 11px;
+  color: var(--muted-foreground, #71717a);
+  text-decoration: none;
+}
+
+.mavity-sp-sub-link:hover {
+  color: var(--primary, #2f75c3);
+  text-decoration: underline;
+}
+
+/* WeChat QR frame */
+.mavity-sp-qr-frame {
+  width: 96px;
+  height: 96px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid color-mix(in srgb, var(--primary, #2f75c3) 38%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.mavity-sp-qr-frame:hover {
+  transform: scale(1.05);
+  border-color: var(--primary, #2f75c3);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--primary, #2f75c3) 26%, transparent);
+}
+
+.mavity-sp-qr-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.mavity-sp-qr-placeholder {
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-align: center;
+  color: #52525b;
+  white-space: pre-line;
+  font-weight: 500;
+}
+
+.mavity-sp-qr-hint {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #71717a);
+}
+
+/* Supporters List Header */
+.mavity-sp-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.mavity-sp-list-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-sp-list-title svg {
+  color: #f59e0b;
+}
+
+.mavity-sp-list-sub {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-sp-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.mavity-sp-filter-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.mavity-sp-filter-btn:hover {
+  background: var(--secondary, rgba(10, 10, 12, 0.06));
+  color: var(--foreground, #0a0a0c);
+}
+
+.mavity-sp-filter-btn.mavity-active {
+  color: var(--foreground, #0a0a0c);
+  font-weight: 600;
+  background: var(--muted, rgba(10, 10, 12, 0.06));
+}
+
+.mavity-sp-filter-sep {
+  width: 1px;
+  height: 11px;
+  background: var(--border, rgba(10, 10, 12, 0.12));
+  margin: 0 2px;
+}
+
+/* Supporters Rows */
+.mavity-sp-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.mavity-sp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  font-size: 12.5px;
+}
+
+.mavity-sp-row:last-child {
+  border-bottom: none;
+}
+
+.mavity-sp-date {
+  width: 64px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-sp-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  user-select: none;
+}
+
+.mavity-sp-name {
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+  flex-shrink: 0;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-sp-msg {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted-foreground, #71717a);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-sp-amount {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.09));
+  background: var(--muted, rgba(10, 10, 12, 0.05));
+  color: var(--foreground, #0a0a0c);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mavity-sp-empty {
+  padding: 28px 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--border, rgba(10, 10, 12, 0.14));
+  text-align: center;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-sp-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+  margin-bottom: 4px;
+}
+
+.mavity-sp-empty-desc {
+  font-size: 11.5px;
+}
+
+/* Pagination Bar */
+.mavity-sp-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  font-size: 11.5px;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-sp-pager-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mavity-sp-page-btn {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.1));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--secondary-foreground, #3f3f46);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.mavity-sp-page-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 45%, transparent);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-sp-page-btn.mavity-active {
+  background: var(--primary, #2f75c3);
+  border-color: var(--primary, #2f75c3);
+  color: var(--primary-foreground, #ffffff);
+}
+
+.mavity-sp-page-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* QR Lightbox */
+.mavity-sp-qr-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+}
+
+.mavity-sp-qr-lightbox.mavity-open {
+  display: flex;
+}
+
+.mavity-sp-qr-lightbox-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 2px solid color-mix(in srgb, var(--primary, #2f75c3) 45%, transparent);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.mavity-sp-qr-lightbox-card img {
+  width: 300px;
+  height: 300px;
+  object-fit: contain;
+  display: block;
+  border-radius: 8px;
+}

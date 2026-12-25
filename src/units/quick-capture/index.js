@@ -58,10 +58,22 @@ function listSidebarConversations() {
   return list;
 }
 
-function navigateToConversation(targetId, targetTitle) {
-  const cur = getActiveConvInfo();
-  if (cur.id && cur.id === targetId) return Promise.resolve(true);
+function ensureChatViewVisible() {
+  if (document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"], [data-testid="agent-input-box"] textarea')) {
+    return true;
+  }
+  const btns = document.querySelectorAll('button, a');
+  for (const b of btns) {
+    const txt = (b.innerText || b.textContent || '').trim();
+    if (/^(Back to Chat|返回对话|回到对话)$/i.test(txt)) {
+      b.click();
+      return true;
+    }
+  }
+  return false;
+}
 
+function clickSidebarConversation(targetId, targetTitle) {
   let row = document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id="' + targetId + '"]');
   if (!row && targetTitle) {
     const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
@@ -73,18 +85,43 @@ function navigateToConversation(targetId, targetTitle) {
       }
     }
   }
-
   if (row) {
     const clickable = row.querySelector('a, button') || row;
     clickable.click();
-  } else if (targetId && targetId !== '__current__') {
+    return true;
+  }
+  return false;
+}
+
+function navigateToConversation(targetId, targetTitle) {
+  const cur = getActiveConvInfo();
+  if (cur.id && cur.id === targetId) {
+    ensureChatViewVisible();
+    return new Promise((resolve) => {
+      const deadline = Date.now() + 1800;
+      const check = () => {
+        ensureChatViewVisible();
+        const box = document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"], [data-testid="agent-input-box"] textarea');
+        if (box) return setTimeout(() => resolve(true), 80);
+        if (Date.now() > deadline) return resolve(false);
+        setTimeout(check, 100);
+      };
+      check();
+    });
+  }
+
+  const clicked = clickSidebarConversation(targetId, targetTitle);
+  if (!clicked && targetId && targetId !== '__current__') {
     window.location.href = window.location.origin + '/c/' + targetId;
   }
 
   return new Promise((resolve) => {
-    const deadline = Date.now() + 2800;
+    const deadline = Date.now() + 3400;
     const check = () => {
       const nowConv = getActiveConvInfo();
+      if (nowConv.id === targetId) {
+        ensureChatViewVisible();
+      }
       const box = document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"], [data-testid="agent-input-box"] textarea');
       if (nowConv.id === targetId && box) {
         setTimeout(() => resolve(true), 120);
@@ -109,11 +146,12 @@ function tomorrowDateStr() {
 
 /**
  * Insert text into Antigravity's active chat composer (`[data-testid="agent-input-box"]`).
+ * Returns a Promise<boolean> that resolves after the send action has been dispatched.
  */
 function insertIntoChatComposer(text, autoSend) {
   const box = document.querySelector('[data-testid="agent-input-box"]');
   const editable = box && box.querySelector('[contenteditable="true"], textarea');
-  if (!editable) return false;
+  if (!editable) return Promise.resolve(false);
 
   editable.focus();
 
@@ -131,23 +169,31 @@ function insertIntoChatComposer(text, autoSend) {
     document.execCommand('insertText', false, text);
   }
 
-  if (autoSend) {
-    setTimeout(() => {
+  if (!autoSend) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const deadline = Date.now() + 1200;
+    const trySend = () => {
       const sendBtn =
-        box.querySelector('button[type="submit"]:not([disabled])') ||
-        box.querySelector('button[aria-label*="Send" i]:not([disabled])') ||
-        box.querySelector('button[aria-label*="发送"]:not([disabled])');
+        box.querySelector('[data-testid="send-button"]:not([disabled])') ||
+        box.querySelector('button.agy-send-button:not([disabled])') ||
+        box.querySelector('button[type="submit"]:not([disabled])');
       if (sendBtn) {
         sendBtn.click();
-      } else {
+        setTimeout(() => resolve(true), 320);
+        return;
+      }
+      if (Date.now() > deadline) {
         editable.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
         );
+        setTimeout(() => resolve(true), 320);
+        return;
       }
-    }, 80);
-  }
-
-  return true;
+      setTimeout(trySend, 60);
+    };
+    setTimeout(trySend, 100);
+  });
 }
 
 let instance = null;
@@ -158,6 +204,7 @@ function mount(ctx) {
   let isOpen = false;
   let mode = cfg.defaultMode === 'direct' ? 'direct' : 'chat';
   let autoSend = true;
+  let silentReturn = true;
   let targetConv = loadSavedTarget(cfg.targetStorageKey, cfg);
 
   const backdrop = document.createElement('div');
@@ -195,10 +242,16 @@ function mount(ctx) {
         '</label>' +
       '</div>' +
       '<div class="mavity-qc-foot">' +
-        '<label class="mavity-qc-field" id="mavity-qc-autosend-wrap" style="cursor:pointer">' +
-          '<input type="checkbox" id="mavity-qc-autosend" checked style="accent-color:var(--primary,#2f75c3)" />' +
-          '<span>' + t('autoSendLabel') + '</span>' +
-        '</label>' +
+        '<div id="mavity-qc-autosend-wrap" style="display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+          '<label class="mavity-qc-field" style="cursor:pointer">' +
+            '<input type="checkbox" id="mavity-qc-autosend" checked style="accent-color:var(--primary,#2f75c3)" />' +
+            '<span>' + t('autoSendLabel') + '</span>' +
+          '</label>' +
+          '<label class="mavity-qc-field" style="cursor:pointer">' +
+            '<input type="checkbox" id="mavity-qc-silent" checked style="accent-color:var(--primary,#2f75c3)" />' +
+            '<span>' + t('silentLabel') + '</span>' +
+          '</label>' +
+        '</div>' +
         '<span class="mavity-qc-status" id="mavity-qc-status"></span>' +
         '<button type="button" class="mavity-qc-btn" id="mavity-qc-save"></button>' +
       '</div>' +
@@ -218,6 +271,7 @@ function mount(ctx) {
   const saveBtn = backdrop.querySelector('#mavity-qc-save');
   const autoSendWrap = backdrop.querySelector('#mavity-qc-autosend-wrap');
   const autoSendCb = backdrop.querySelector('#mavity-qc-autosend');
+  const silentCb = backdrop.querySelector('#mavity-qc-silent');
 
   function populateTargetOptions() {
     const convs = listSidebarConversations();
@@ -281,33 +335,62 @@ function mount(ctx) {
 
     if (mode === 'chat') {
       const prompt = t('buildPrompt', title);
+      const originConv = getActiveConvInfo();
+      const isCrossChat = Boolean(targetConv.id && targetConv.id !== '__current__' && originConv.id !== targetConv.id);
+      const shouldSilentReturn = isCrossChat && autoSend && silentReturn && Boolean(originConv.id);
+
       if (targetConv.id && targetConv.id !== '__current__') {
-        const cur = getActiveConvInfo();
-        if (cur.id !== targetConv.id) {
+        if (isCrossChat) {
           // Persist pending payload in sessionStorage in case fallback navigation reloads the page
           try {
             sessionStorage.setItem(cfg.pendingStorageKey, JSON.stringify({
               targetId: targetConv.id,
+              targetTitle: targetConv.title || '',
+              returnToId: shouldSilentReturn ? originConv.id : '',
+              returnToTitle: shouldSilentReturn ? originConv.title : '',
               prompt,
               autoSend,
               ts: Date.now()
             }));
           } catch (_) {}
           statusEl.textContent = t('switchingStatus');
+          statusEl.classList.remove('mavity-ok');
+          saveBtn.disabled = true;
           const reached = await navigateToConversation(targetConv.id, targetConv.title);
           try { sessionStorage.removeItem(cfg.pendingStorageKey); } catch (_) {}
           // Hard safety guard: NEVER inject into a non-target conversation!
           if (!reached || getActiveConvInfo().id !== targetConv.id) {
+            saveBtn.disabled = false;
             statusEl.textContent = t('switchFailedErr');
             return;
           }
+        } else {
+          // Already on target chat, still make sure chat view isn't covered by a plugin panel ("Back to Chat")
+          const ready = await navigateToConversation(targetConv.id, targetConv.title);
+          if (!ready) {
+            statusEl.textContent = t('noComposerErr');
+            return;
+          }
         }
+      } else {
+        ensureChatViewVisible();
       }
-      close();
-      const ok = insertIntoChatComposer(prompt, autoSend);
+
+      const ok = await insertIntoChatComposer(prompt, autoSend);
+      saveBtn.disabled = false;
       if (!ok) {
-        open();
         statusEl.textContent = t('noComposerErr');
+        return;
+      }
+
+      if (shouldSilentReturn) {
+        // Immediately return user to their original conversation while target chat runs in background!
+        clickSidebarConversation(originConv.id, originConv.title);
+        statusEl.textContent = t('sentSilentOk', targetConv.title || targetConv.id.slice(0, 8));
+        statusEl.classList.add('mavity-ok');
+        setTimeout(close, 750);
+      } else {
+        close();
       }
       return;
     }
@@ -375,6 +458,9 @@ function mount(ctx) {
   autoSendCb.addEventListener('change', () => {
     autoSend = Boolean(autoSendCb.checked);
   });
+  silentCb.addEventListener('change', () => {
+    silentReturn = Boolean(silentCb.checked);
+  });
 
   saveBtn.addEventListener('click', submit);
   titleEl.addEventListener('keydown', (ev) => {
@@ -410,9 +496,13 @@ function mount(ctx) {
       if (pending && pending.targetId && Date.now() - (pending.ts || 0) < 15000) {
         if (getActiveConvInfo().id === pending.targetId) {
           sessionStorage.removeItem(cfg.pendingStorageKey);
-          setTimeout(() => {
+          setTimeout(async () => {
             if (getActiveConvInfo().id === pending.targetId) {
-              insertIntoChatComposer(pending.prompt, Boolean(pending.autoSend));
+              ensureChatViewVisible();
+              await insertIntoChatComposer(pending.prompt, Boolean(pending.autoSend));
+              if (pending.returnToId) {
+                clickSidebarConversation(pending.returnToId, pending.returnToTitle || '');
+              }
             }
           }, 450);
         }
