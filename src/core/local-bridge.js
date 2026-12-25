@@ -745,6 +745,22 @@ function startLocalBridge(config = {}) {
     const pathname = parsedUrl.pathname;
 
     try {
+      // --- Built-in Static Assets Endpoint (e.g. sponsor QR images in assets/) ---
+      if (req.method === 'GET' && pathname.startsWith('/api/assets/')) {
+        const relName = path.basename(decodeURIComponent(pathname.slice('/api/assets/'.length)));
+        const assetPath = path.join(ROOT_DIR, 'assets', relName);
+        const ext = path.extname(relName).toLowerCase();
+        if (!relName || !IMAGE_MIMES[ext] || !fs.existsSync(assetPath) || !fs.statSync(assetPath).isFile()) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          return res.end('Asset not found');
+        }
+        res.writeHead(200, {
+          'Content-Type': IMAGE_MIMES[ext],
+          'Cache-Control': 'public, max-age=3600'
+        });
+        return fs.createReadStream(assetPath).pipe(res);
+      }
+
       // --- Production Diagnostics & Log Collection Endpoints ---
       if (req.method === 'POST' && pathname === '/api/logs/ingest') {
         const body = await readJsonBody(req);

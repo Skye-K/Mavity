@@ -132,7 +132,7 @@
       "enabled": true,
       "kofiUrl": "",
       "afdianUrl": "",
-      "wechatQr": "",
+      "wechatQr": "http://127.0.0.1:37821/api/assets/wechat-sponsor-qr.jpg",
       "supportersUrl": ""
     },
     "control-center": {
