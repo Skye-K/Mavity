@@ -35,7 +35,10 @@ const MESSAGES = {
     emptyTitle: 'The wall awaits its first backer',
     emptyDesc: 'Your encouragement keeps Mavity evolving with new ideas and polish.',
     loading: 'Syncing backers…',
-    noMatch: 'No entries match this filter.'
+    noMatch: 'No entries match this filter.',
+    prevPage: 'Prev',
+    nextPage: 'Next',
+    pageInfo: (total, page, pages) => total + ' total · Page ' + page + ' / ' + pages
   },
   zh: {
     title: '支持 Mavity 持续进化',
@@ -65,7 +68,10 @@ const MESSAGES = {
     emptyTitle: '鸣谢榜虚位以待',
     emptyDesc: '你的鼓励将陪伴 Mavity 持续迭代、走得更远。',
     loading: '正在同步鸣谢榜…',
-    noMatch: '当前筛选下暂无记录。'
+    noMatch: '当前筛选下暂无记录。',
+    prevPage: '上一页',
+    nextPage: '下一页',
+    pageInfo: (total, page, pages) => '共 ' + total + ' 条 · 第 ' + page + ' / ' + pages + ' 页'
   }
 };
 

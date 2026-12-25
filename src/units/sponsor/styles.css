@@ -459,6 +459,56 @@
   font-size: 11.5px;
 }
 
+/* Pagination Bar */
+.mavity-sp-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border, rgba(10, 10, 12, 0.07));
+  font-size: 11.5px;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-sp-pager-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mavity-sp-page-btn {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(10, 10, 12, 0.1));
+  background: var(--onyx-raised, var(--card, #ffffff));
+  color: var(--secondary-foreground, #3f3f46);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.mavity-sp-page-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 45%, transparent);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-sp-page-btn.mavity-active {
+  background: var(--primary, #2f75c3);
+  border-color: var(--primary, #2f75c3);
+  color: var(--primary-foreground, #ffffff);
+}
+
+.mavity-sp-page-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
 /* QR Lightbox */
 .mavity-sp-qr-lightbox {
   position: fixed;

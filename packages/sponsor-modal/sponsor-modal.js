@@ -68,7 +68,10 @@
       emptyTitle: '鸣谢榜虚位以待',
       emptyDesc: (p) => '你的鼓励将陪伴 ' + p + ' 持续迭代、走得更远。',
       loading: '正在同步鸣谢榜…',
-      noMatch: '当前筛选下暂无记录。'
+      noMatch: '当前筛选下暂无记录。',
+      prevPage: '上一页',
+      nextPage: '下一页',
+      pageInfo: (total, page, pages) => '共 ' + total + ' 条 · 第 ' + page + ' / ' + pages + ' 页'
     },
     en: {
       title: (p) => 'Back ' + p,
@@ -98,7 +101,10 @@
       emptyTitle: 'The wall awaits its first backer',
       emptyDesc: (p) => 'Your encouragement keeps ' + p + ' evolving with new ideas and polish.',
       loading: 'Syncing backers…',
-      noMatch: 'No entries match this filter.'
+      noMatch: 'No entries match this filter.',
+      prevPage: 'Prev',
+      nextPage: 'Next',
+      pageInfo: (total, page, pages) => total + ' total · Page ' + page + ' / ' + pages
     }
   };
 
@@ -386,6 +392,36 @@
 .skye-sp-empty-title { font-size: 13px; font-weight: 600; color: var(--sp-fg); margin-bottom: 4px; }
 .skye-sp-empty-desc { font-size: 11.5px; }
 
+.skye-sp-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--sp-border);
+  font-size: 11.5px;
+  color: var(--sp-muted);
+}
+.skye-sp-pager-btns { display: inline-flex; align-items: center; gap: 5px; }
+.skye-sp-page-btn {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-raised);
+  color: var(--sp-fg2);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+.skye-sp-page-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--sp-accent) 45%, transparent); color: var(--sp-accent); }
+.skye-sp-page-btn.skye-active { background: var(--sp-accent); border-color: var(--sp-accent); color: #ffffff; }
+.skye-sp-page-btn:disabled { opacity: 0.42; cursor: default; }
+
 .skye-sp-lightbox {
   position: fixed;
   inset: 0;
@@ -470,6 +506,7 @@
       supportersUrl: '',
       supportersFallbackUrl: '',
       supporters: [],
+      pageSize: 8,
       storageKey: 'skye-sponsor-modal:cache'
     }, userOptions || {});
 
@@ -478,6 +515,7 @@
     let sortMode = 'default';
     let amountFilter = 'all';
     let timeFilter = 'all';
+    let currentPage = 1;
     let supporters = Array.isArray(opts.supporters) ? opts.supporters.slice() : [];
 
     if (supporters.length === 0 && opts.storageKey) {
@@ -543,7 +581,14 @@
       } else if (filtered.length === 0) {
         listHtml = '<div class="skye-sp-empty"><div class="skye-sp-empty-desc">' + dict.noMatch + '</div></div>';
       } else {
-        listHtml = '<div class="skye-sp-list">' + filtered.map((item) => {
+        const pageSize = Math.max(1, Number(opts.pageSize) || 8);
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+        const startIdx = (currentPage - 1) * pageSize;
+        const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+
+        const rowsHtml = pageItems.map((item) => {
           const name = String(item.name || 'Anonymous').trim();
           const initial = name.slice(0, 1).toUpperCase();
           const amt = Number(item.amount);
@@ -558,7 +603,26 @@
               (amtStr ? '<span class="skye-sp-amount">' + escapeHtml(amtStr) + '</span>' : '') +
             '</div>'
           );
-        }).join('') + '</div>';
+        }).join('');
+
+        let pagerHtml = '';
+        if (totalPages > 1) {
+          let numBtns = '';
+          for (let p = 1; p <= totalPages; p++) {
+            numBtns += '<button type="button" class="skye-sp-page-btn' + (p === currentPage ? ' skye-active' : '') + '" data-sp-page="' + p + '">' + p + '</button>';
+          }
+          pagerHtml =
+            '<div class="skye-sp-pager">' +
+              '<span>' + dict.pageInfo(filtered.length, currentPage, totalPages) + '</span>' +
+              '<div class="skye-sp-pager-btns">' +
+                '<button type="button" class="skye-sp-page-btn" data-sp-page="' + (currentPage - 1) + '"' + (currentPage <= 1 ? ' disabled' : '') + '>' + dict.prevPage + '</button>' +
+                numBtns +
+                '<button type="button" class="skye-sp-page-btn" data-sp-page="' + (currentPage + 1) + '"' + (currentPage >= totalPages ? ' disabled' : '') + '>' + dict.nextPage + '</button>' +
+              '</div>' +
+            '</div>';
+        }
+
+        listHtml = '<div class="skye-sp-list">' + rowsHtml + '</div>' + pagerHtml;
       }
 
       modal.innerHTML =
@@ -686,12 +750,22 @@
         }
         return;
       }
+      const pageEl = ev.target.closest('[data-sp-page]');
+      if (pageEl && !pageEl.disabled) {
+        const tp = Number(pageEl.getAttribute('data-sp-page'));
+        if (Number.isFinite(tp) && tp >= 1) {
+          currentPage = tp;
+          render();
+        }
+        return;
+      }
       const cyc = ev.target.closest('[data-sp-cycle]');
       if (cyc) {
         const k = cyc.getAttribute('data-sp-cycle');
         if (k === 'sort') sortMode = sortMode === 'default' ? 'amount' : (sortMode === 'amount' ? 'recent' : 'default');
         else if (k === 'amount') amountFilter = amountFilter === 'all' ? '50' : (amountFilter === '50' ? '100' : 'all');
         else if (k === 'time') timeFilter = timeFilter === 'all' ? '30d' : (timeFilter === '30d' ? '90d' : 'all');
+        currentPage = 1;
         render();
       }
     });

@@ -16,6 +16,7 @@ const DEFAULT_CONFIG = {
   supportersUrl: '',
   supportersFallbackUrl: '',
   supporters: [],
+  pageSize: 8,
   storageKey: 'mavity:sponsor:cache'
 };
 
@@ -93,6 +94,8 @@ function mount(ctx) {
   let sortMode = 'default'; // 'default' | 'amount' | 'recent'
   let amountFilter = 'all'; // 'all' | '50' | '100'
   let timeFilter = 'all';   // 'all' | '30d' | '90d'
+  let currentPage = 1;
+  const pageSize = Math.max(1, Number(cfg.pageSize) || 8);
   let supporters = Array.isArray(cfg.supporters) && cfg.supporters.length > 0
     ? cfg.supporters.slice()
     : (loadCachedSupporters(cfg.storageKey) || []);
@@ -154,7 +157,13 @@ function mount(ctx) {
     } else if (filtered.length === 0) {
       listHtml = '<div class="mavity-sp-empty"><div class="mavity-sp-empty-desc">' + t('noMatch') + '</div></div>';
     } else {
-      listHtml = '<div class="mavity-sp-list">' + filtered.map((item) => {
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+      const startIdx = (currentPage - 1) * pageSize;
+      const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+
+      const rowsHtml = pageItems.map((item) => {
         const name = String(item.name || 'Anonymous').trim();
         const initial = name.slice(0, 1).toUpperCase();
         const bg = hashColor(name);
@@ -170,7 +179,26 @@ function mount(ctx) {
             (amtStr ? '<span class="mavity-sp-amount">' + escapeHtml(amtStr) + '</span>' : '') +
           '</div>'
         );
-      }).join('') + '</div>';
+      }).join('');
+
+      let pagerHtml = '';
+      if (totalPages > 1) {
+        let numBtns = '';
+        for (let p = 1; p <= totalPages; p++) {
+          numBtns += '<button type="button" class="mavity-sp-page-btn' + (p === currentPage ? ' mavity-active' : '') + '" data-sp-page="' + p + '">' + p + '</button>';
+        }
+        pagerHtml =
+          '<div class="mavity-sp-pager">' +
+            '<span>' + t('pageInfo', filtered.length, currentPage, totalPages) + '</span>' +
+            '<div class="mavity-sp-pager-btns">' +
+              '<button type="button" class="mavity-sp-page-btn" data-sp-page="' + (currentPage - 1) + '"' + (currentPage <= 1 ? ' disabled' : '') + '>' + t('prevPage') + '</button>' +
+              numBtns +
+              '<button type="button" class="mavity-sp-page-btn" data-sp-page="' + (currentPage + 1) + '"' + (currentPage >= totalPages ? ' disabled' : '') + '>' + t('nextPage') + '</button>' +
+            '</div>' +
+          '</div>';
+      }
+
+      listHtml = '<div class="mavity-sp-list">' + rowsHtml + '</div>' + pagerHtml;
     }
 
     modal.innerHTML =
@@ -312,6 +340,16 @@ function mount(ctx) {
       return;
     }
 
+    const pageEl = ev.target.closest('[data-sp-page]');
+    if (pageEl && !pageEl.disabled) {
+      const targetPage = Number(pageEl.getAttribute('data-sp-page'));
+      if (Number.isFinite(targetPage) && targetPage >= 1) {
+        currentPage = targetPage;
+        render();
+      }
+      return;
+    }
+
     const cycleEl = ev.target.closest('[data-sp-cycle]');
     if (cycleEl) {
       const kind = cycleEl.getAttribute('data-sp-cycle');
@@ -322,6 +360,7 @@ function mount(ctx) {
       } else if (kind === 'time') {
         timeFilter = timeFilter === 'all' ? '30d' : (timeFilter === '30d' ? '90d' : 'all');
       }
+      currentPage = 1;
       render();
     }
   });
