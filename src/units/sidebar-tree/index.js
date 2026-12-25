@@ -12,6 +12,7 @@ const DEFAULT_CONFIG = {
   debounceMs: 100,
   storageKey: 'mavity:sidebar-tree:collapsed',
   bindingsStorageKey: 'mavity:sidebar-tree:bindings',
+  projectPrefsStorageKey: 'mavity:sidebar-tree:project-prefs',
   defaultCollapsed: false,
   projectSeparators: ['-', '/', '_'],
   conversationPrefixPatterns: [
@@ -22,8 +23,9 @@ const DEFAULT_CONFIG = {
   enableProjectGrouping: true,
   enableConversationGrouping: true,
   enableMentionGrouping: true,
-  skipSubfoldersInProjects: true,
   minExplicitGroupSize: 1,
+  minMentionGroupSize: 2,
+  minProjectConvsForAutoSubfolders: 3,
   minSeparatorGroupSize: 2,
   folderPosition: 'top',     // 'top' | 'bottom' | 'inline'
   folderSort: 'recent',      // 'recent' | 'oldest' | 'name-asc' | 'name-desc' | 'count-desc'
@@ -182,6 +184,7 @@ function mount(ctx) {
 
   let collapsedMap = loadCollapsedState(cfg.storageKey);
   let bindingsMap = loadCollapsedState(cfg.bindingsStorageKey);
+  let projectPrefsMap = loadCollapsedState(cfg.projectPrefsStorageKey);
   // Auto-prune noisy hidden/code folder bindings (e.g. .agents, scripts, src)
   let pruned = false;
   for (const k of Object.keys(bindingsMap)) {
@@ -254,21 +257,67 @@ function mount(ctx) {
     return arr;
   }
 
-  function isNamedNativeProject(label) {
-    const s = String(label || '').trim();
-    if (!s) return false;
-    return !/^(playground|other|others|no project|unassigned|general|default|未分类|无项目|其他)$/i.test(s);
+  function getProjectPref(projectLabel) {
+    const key = String(projectLabel || '').trim();
+    const val = key ? projectPrefsMap[key] : null;
+    return val === 'on' || val === 'off' ? val : 'auto';
+  }
+
+  function cycleProjectPref(projectLabel) {
+    const key = String(projectLabel || '').trim();
+    if (!key) return;
+    const cur = getProjectPref(key);
+    const next = cur === 'auto' ? 'on' : (cur === 'on' ? 'off' : 'auto');
+    if (next === 'auto') {
+      delete projectPrefsMap[key];
+    } else {
+      projectPrefsMap[key] = next;
+    }
+    saveCollapsedState(cfg.projectPrefsStorageKey, projectPrefsMap);
+    applyTree();
+  }
+
+  function createProjectPrefButton(projectLabel, headerY, headerH) {
+    const pref = getProjectPref(projectLabel);
+    const isZh = ctx.locale === 'zh';
+    const tip = pref === 'on'
+      ? (isZh ? '二级目录：已常开（点击切换为关闭）' : 'Subfolders: Always On (click to turn Off)')
+      : (pref === 'off'
+          ? (isZh ? '二级目录：已关闭（点击恢复智能模式）' : 'Subfolders: Off (click for Smart Auto)')
+          : (isZh ? '二级目录：智能模式（≥2条自动归类 · 点击切换为常开）' : 'Subfolders: Smart Auto (≥2 chats · click for Always On)'));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mavity-proj-tree-btn' + (pref === 'on' ? ' mavity-pref-on' : (pref === 'off' ? ' mavity-pref-off' : ''));
+    btn.setAttribute('data-mavity-node', 'true');
+    btn.setAttribute('data-mavity-proj-pref', pref);
+    btn.title = tip;
+    const btnY = Math.round(headerY + Math.max(0, (headerH - 22) / 2));
+    btn.style.setProperty('--mavity-y', btnY + 'px');
+    btn.innerHTML = ctx.icon('layers', { size: 12 });
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cycleProjectPref(projectLabel);
+    });
+    return btn;
   }
 
   /**
    * Build conversation-level subgroups inside a single project block.
+   * Combines:
+   * - Smart Auto threshold: explicit [Tag]/《Book》 prefixes group at >=1;
+   *   @mention auto-folders require >=2 chats in the same folder AND >=3 chats in the project
+   *   so single-chat standalone projects never get redundant "(1)" subfolders.
+   * - Per-project toggle ('auto' | 'on' | 'off') stored in projectPrefsMap.
    */
   function buildConversationNodes(projectBlock) {
     const convs = projectBlock.conversations;
     if (!cfg.enableConversationGrouping || convs.length === 0) {
       return convs.map((c) => ({ kind: 'conv', row: c }));
     }
-    if (cfg.skipSubfoldersInProjects !== false && isNamedNativeProject(projectBlock.projectLabel)) {
+
+    const pref = getProjectPref(projectBlock.projectLabel);
+    if (pref === 'off') {
       return convs.map((c) => ({ kind: 'conv', row: c }));
     }
 
@@ -278,7 +327,8 @@ function mount(ctx) {
         parsed = {
           group: bindingsMap[c.cascadeId],
           rest: c.title,
-          explicit: true
+          explicit: false,
+          fromMention: true
         };
       }
       return { row: c, parsed };
@@ -287,11 +337,13 @@ function mount(ctx) {
     // Count occurrences per group key
     const groupCounts = new Map();
     const groupExplicit = new Map();
+    const groupFromMention = new Map();
     for (const item of parsedList) {
       if (!item.parsed) continue;
       const g = item.parsed.group;
       groupCounts.set(g, (groupCounts.get(g) || 0) + 1);
       if (item.parsed.explicit) groupExplicit.set(g, true);
+      if (item.parsed.fromMention) groupFromMention.set(g, true);
     }
 
     // Group conversations while preserving first-seen order
@@ -303,12 +355,24 @@ function mount(ctx) {
     for (const item of parsedList) {
       const p = item.parsed;
       const groupName = p ? p.group : null;
-      const qualifies =
-        groupName &&
-        shouldGroupBucket(
-          { length: groupCounts.get(groupName) || 0 },
-          Boolean(groupExplicit.get(groupName))
-        );
+      const count = groupName ? (groupCounts.get(groupName) || 0) : 0;
+      const isExplicitPrefix = Boolean(groupName && groupExplicit.get(groupName));
+      const isMention = Boolean(groupName && groupFromMention.get(groupName));
+
+      let qualifies = false;
+      if (groupName) {
+        if (pref === 'on') {
+          qualifies = count >= 1;
+        } else if (isExplicitPrefix) {
+          qualifies = count >= (cfg.minExplicitGroupSize || 1);
+        } else if (isMention) {
+          const minMention = cfg.minMentionGroupSize || 2;
+          const minProjConvs = cfg.minProjectConvsForAutoSubfolders || 3;
+          qualifies = convs.length >= minProjConvs && count >= minMention;
+        } else {
+          qualifies = count >= (cfg.minSeparatorGroupSize || 2);
+        }
+      }
 
       if (qualifies) {
         let gNode = groupNodeMap.get(groupName);
@@ -478,11 +542,7 @@ function mount(ctx) {
       }
     }
 
-    if (cfg.skipSubfoldersInProjects !== false && isNamedNativeProject(ownerProjectLabel)) {
-      if (bindingsMap[activeId]) {
-        delete bindingsMap[activeId];
-        saveCollapsedState(cfg.bindingsStorageKey, bindingsMap);
-      }
+    if (ownerProjectLabel && getProjectPref(ownerProjectLabel) === 'off') {
       return false;
     }
 
@@ -598,7 +658,17 @@ function mount(ctx) {
 
       if (!hasAnyVirtualFolder) {
         clearLayout(list);
-        ctx.debug('No matching group prefixes found; keeping native layout.');
+        // Still attach lightweight per-project toggle buttons so users can force-enable subfolders on any workspace
+        if (projectBlocks.length > 0) {
+          const btnFrag = document.createDocumentFragment();
+          for (const b of projectBlocks) {
+            if (b.projectLabel) {
+              btnFrag.appendChild(createProjectPrefButton(b.projectLabel, b.header.nativeY, b.header.height));
+            }
+          }
+          list.appendChild(btnFrag);
+        }
+        ctx.debug('No matching group prefixes found; keeping native layout with per-project toggles.');
         return;
       }
 
@@ -627,8 +697,11 @@ function mount(ctx) {
           return;
         }
 
-        // Render project header
+        // Render project header + per-project subfolder toggle button
         setRowPosition(block.header.el, cursorY, projectIndent);
+        if (block.projectLabel) {
+          fragment.appendChild(createProjectPrefButton(block.projectLabel, cursorY, block.header.height));
+        }
         cursorY += block.header.height;
 
         // Render conversations (possibly grouped into virtual subfolders)
