@@ -29,8 +29,8 @@
   border-radius: 16px;
   overflow: hidden;
   color: var(--foreground, #0a0a0c);
-  background: var(--onyx-raised, var(--card, #ffffff));
-  border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.12)));
+  background: var(--mavity-surface-solid, var(--card, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 20%, var(--border, rgba(10, 10, 12, 0.12)));
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.1);
   backdrop-filter: blur(24px);
   animation: mavity-sp-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -116,8 +116,8 @@
 .mavity-sp-intro {
   padding: 12px 15px;
   border-radius: 10px;
-  border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
-  background: var(--muted, rgba(10, 10, 12, 0.035));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 14%, var(--border, rgba(10, 10, 12, 0.08)));
+  background: color-mix(in srgb, var(--primary, #2f75c3) 5%, var(--mavity-surface-solid, var(--muted, rgba(10, 10, 12, 0.035))));
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--secondary-foreground, #52525b);
@@ -140,8 +140,8 @@
   flex-direction: column;
   padding: 14px 16px 18px;
   border-radius: 12px;
-  border: 1px solid var(--border, rgba(10, 10, 12, 0.09));
-  background: var(--muted, rgba(10, 10, 12, 0.025));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 14%, var(--border, rgba(10, 10, 12, 0.09)));
+  background: color-mix(in srgb, var(--primary, #2f75c3) 4%, var(--mavity-surface-solid, var(--muted, rgba(10, 10, 12, 0.025))));
   min-height: 148px;
 }
 
