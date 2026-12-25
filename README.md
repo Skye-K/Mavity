@@ -99,17 +99,30 @@ window.__MAVITY__.debug(true)               // 开启调试日志
 
 Mavity 由个人在业余时间持续打磨与维护。如果这些小工具让你的日常工作流更顺手，欢迎随心投喂一点动力，助力后续新功能与长期迭代：
 
-<div align="center">
-
-[![Support me on Ko-fi](https://img.shields.io/badge/Tip%20on%20Ko--fi-skyekai-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/skyekai)
-
-<br />
-
-<img src="assets/wechat-sponsor-qr.jpg" alt="微信赞赏码 · 凯风" width="220" />
-
-<sub>微信扫码赞赏时可备注昵称与留言，作者确认后将录入云端「同行者鸣谢榜」</sub>
-
-</div>
+<table>
+  <tr>
+    <th align="center" width="50%">海外赞赏 · Ko-fi</th>
+    <th align="center" width="50%">微信扫码赞赏</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle">
+      <br />
+      <a href="https://ko-fi.com/skyekai" target="_blank" rel="noopener noreferrer">
+        <img src="assets/kofi-pill-button.svg" alt="前往 Ko-fi 赞赏" width="204" />
+      </a>
+      <br /><br />
+      <sub>支持 PayPal / 国际信用卡</sub>
+      <br /><br />
+    </td>
+    <td align="center" valign="middle">
+      <br />
+      <img src="assets/wechat-sponsor-qr.jpg" alt="微信赞赏码 · 凯风" width="176" />
+      <br />
+      <sub>扫码可备注昵称与留言，确认后录入云端「同行者鸣谢榜」</sub>
+      <br /><br />
+    </td>
+  </tr>
+</table>
 
 ## 许可协议与商业授权
 
