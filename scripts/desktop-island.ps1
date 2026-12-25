@@ -87,9 +87,9 @@ function Test-AntigravityVisibleOnScreen {
           if ($fgProc.ProcessName -ieq 'Antigravity' -and -not ([MavityWin32]::IsIconic($fg))) {
             return $true
           }
-          # Transient Windows shell overlays (Alt+Tab switcher, Taskbar, Start Menu):
+          # Transient Windows shell & screenshot tool overlays (Alt+Tab, Taskbar, Start Menu, Snipaste, SnippingTool, PixPin, etc.):
           # don't pop up Desktop Island if Antigravity isn't minimized!
-          if ($fgProc.ProcessName -imatch '^(explorer|ShellExperienceHost|SearchHost|StartMenuExperienceHost)$') {
+          if ($fgProc.ProcessName -imatch '^(explorer|ShellExperienceHost|SearchHost|StartMenuExperienceHost|Snipaste|ScreenClippingHost|SnippingTool|PixPin|ShareX|FSCapture|Flameshot|Greenshot|Lightshot)$') {
             $agyP = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
             if ($agyP -and -not ([MavityWin32]::IsIconic($agyP.MainWindowHandle)) -and [MavityWin32]::IsWindowVisible($agyP.MainWindowHandle)) {
               return $true
@@ -130,6 +130,12 @@ function Test-AntigravityVisibleOnScreen {
             [uint32]$hitPid = 0
             [void][MavityWin32]::GetWindowThreadProcessId($hit, [ref]$hitPid)
             if ($hitPid -eq $agy.Id) { return $true }
+            if ($hitPid -ne 0) {
+              $hitProc = Get-Process -Id $hitPid -ErrorAction SilentlyContinue
+              if ($hitProc -and $hitProc.ProcessName -imatch '^(Snipaste|ScreenClippingHost|SnippingTool|PixPin|ShareX|FSCapture|Flameshot|Greenshot|Lightshot)$') {
+                return $true
+              }
+            }
           }
         }
       }
