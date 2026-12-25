@@ -43,6 +43,9 @@ public static class MavityWin32 {
   public static extern bool IsWindowVisible(IntPtr hWnd);
 
   [DllImport("user32.dll")]
+  public static extern bool IsWindow(IntPtr hWnd);
+
+  [DllImport("user32.dll")]
   public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
   [DllImport("user32.dll")]
@@ -115,14 +118,39 @@ function Test-IsScreenshotOverlay {
   return $false
 }
 
+$script:cachedAgyHwnd = [IntPtr]::Zero
+$script:cachedAgyPid = 0
+
+function Get-AntigravityMainWindow {
+  if ($script:cachedAgyHwnd -ne [IntPtr]::Zero -and [MavityWin32]::IsWindow($script:cachedAgyHwnd)) {
+    return $script:cachedAgyHwnd
+  }
+  $agy = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+  if ($agy) {
+    $script:cachedAgyHwnd = $agy.MainWindowHandle
+    $script:cachedAgyPid = [uint32]$agy.Id
+    return $script:cachedAgyHwnd
+  }
+  $script:cachedAgyHwnd = [IntPtr]::Zero
+  $script:cachedAgyPid = 0
+  return [IntPtr]::Zero
+}
+
 function Test-AntigravityVisibleOnScreen {
   try {
+    $hAgy = Get-AntigravityMainWindow
     # 1. Check foreground window first
     $fg = [MavityWin32]::GetForegroundWindow()
     if ($fg -ne [IntPtr]::Zero) {
+      if ($hAgy -ne [IntPtr]::Zero -and $fg -eq $hAgy -and -not ([MavityWin32]::IsIconic($fg))) {
+        return $true
+      }
       [uint32]$fgPid = 0
       [void][MavityWin32]::GetWindowThreadProcessId($fg, [ref]$fgPid)
       if ($fgPid -ne 0) {
+        if ($script:cachedAgyPid -ne 0 -and $fgPid -eq $script:cachedAgyPid -and -not ([MavityWin32]::IsIconic($fg))) {
+          return $true
+        }
         $fgProc = Get-Process -Id $fgPid -ErrorAction SilentlyContinue
         if ($fgProc) {
           if ($fgProc.ProcessName -ieq 'Antigravity' -and -not ([MavityWin32]::IsIconic($fg))) {
@@ -132,8 +160,7 @@ function Test-AntigravityVisibleOnScreen {
           # don't pop up Desktop Island if Antigravity isn't minimized!
           $isShellOverlay = $fgProc.ProcessName -imatch '^(explorer|ShellExperienceHost|SearchHost|StartMenuExperienceHost)$'
           if ($isShellOverlay -or (Test-IsScreenshotOverlay -Hwnd $fg -ProcName $fgProc.ProcessName)) {
-            $agyP = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
-            if ($agyP -and -not ([MavityWin32]::IsIconic($agyP.MainWindowHandle)) -and [MavityWin32]::IsWindowVisible($agyP.MainWindowHandle)) {
+            if ($hAgy -ne [IntPtr]::Zero -and -not ([MavityWin32]::IsIconic($hAgy)) -and [MavityWin32]::IsWindowVisible($hAgy)) {
               return $true
             }
           }
@@ -142,9 +169,7 @@ function Test-AntigravityVisibleOnScreen {
     }
 
     # 2. Geometric occlusion check: is Antigravity's in-app island area still unobscured on screen?
-    $agy = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
-    if (-not $agy) { return $false }
-    $hAgy = $agy.MainWindowHandle
+    if ($hAgy -eq [IntPtr]::Zero) { return $false }
     if ([MavityWin32]::IsIconic($hAgy) -or -not ([MavityWin32]::IsWindowVisible($hAgy))) {
       return $false
     }
@@ -154,9 +179,6 @@ function Test-AntigravityVisibleOnScreen {
       $w = $rect.Right - $rect.Left
       $h = $rect.Bottom - $rect.Top
       if ($w -gt 200 -and $h -gt 200) {
-        # Sample 3 points directly across Antigravity's in-app Dynamic Island band (Top + 66, below desktop island strip).
-        # If ANY point of the in-app island is still unobstructed (even when a small non-fullscreen window is in front),
-        # keep the Desktop Island hidden so two islands NEVER appear together!
         $midX = [int]($rect.Left + $w / 2)
         $sampleY = [int]($rect.Top + 66)
         foreach ($dx in @(-80, 0, 80)) {
@@ -171,7 +193,7 @@ function Test-AntigravityVisibleOnScreen {
             }
             [uint32]$hitPid = 0
             [void][MavityWin32]::GetWindowThreadProcessId($hit, [ref]$hitPid)
-            if ($hitPid -eq $agy.Id) { return $true }
+            if ($script:cachedAgyPid -ne 0 -and $hitPid -eq $script:cachedAgyPid) { return $true }
             if ($hitPid -ne 0) {
               $hitProc = Get-Process -Id $hitPid -ErrorAction SilentlyContinue
               if ($hitProc -and (Test-IsScreenshotOverlay -Hwnd $hit -ProcName $hitProc.ProcessName)) {
@@ -289,7 +311,7 @@ function Get-TaskGlyphKind {
               Background="#FAECF0E6"
               BorderBrush="#883D7A5A">
         <Border.Effect>
-          <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.11" RenderingBias="Quality" Color="#000000"/>
+          <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.11" RenderingBias="Performance" Color="#000000"/>
         </Border.Effect>
         <StackPanel>
           <!-- Top Compact Pill Bar (Concentric 6px inset on 34px height = 22px circle) -->
@@ -339,7 +361,7 @@ function Get-TaskGlyphKind {
             </DockPanel>
           </Grid>
 
-          <!-- Exact-Height Spring Expandable Body (Height 0 <-> exactH + Opacity + Slide + Blur-In) -->
+          <!-- Exact-Height Spring Expandable Body (Height 0 <-> exactH + Opacity + Slide, GPU-friendly without nested BlurEffect) -->
           <Border x:Name="ExpandClip" Height="0" ClipToBounds="True">
             <Border x:Name="ExpandBody"
                     BorderThickness="0,1,0,0"
@@ -349,9 +371,6 @@ function Get-TaskGlyphKind {
               <Border.RenderTransform>
                 <TranslateTransform x:Name="ExpandSlide" Y="-10"/>
               </Border.RenderTransform>
-              <Border.Effect>
-                <BlurEffect x:Name="ExpandBlur" Radius="6"/>
-              </Border.Effect>
               <StackPanel x:Name="CardList"/>
             </Border>
           </Border>
@@ -378,7 +397,7 @@ function Get-TaskGlyphKind {
           </TransformGroup>
         </Border.RenderTransform>
         <Border.Effect>
-          <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="0.10" RenderingBias="Quality" Color="#000000"/>
+          <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.10" RenderingBias="Performance" Color="#000000"/>
         </Border.Effect>
         <TextBlock x:Name="SatText"
                    Text="+1"
@@ -423,7 +442,6 @@ $timerText      = $window.FindName('TimerText')
 $expandClip     = $window.FindName('ExpandClip')
 $expandBody     = $window.FindName('ExpandBody')
 $expandSlide    = $window.FindName('ExpandSlide')
-$expandBlur     = $window.FindName('ExpandBlur')
 $cardList       = $window.FindName('CardList')
 $satBubble      = $window.FindName('SatBubble')
 $satScale       = $window.FindName('SatScale')
@@ -465,6 +483,9 @@ $script:cardTitleMap = @{}
 $script:cardMetaMap = @{}
 $script:curRadius = 17.0
 $script:targetRadius = 17.0
+$script:animBusyUntil = 0
+$script:lastThemeSig = ''
+$script:pollInFlight = $false
 
 function Anchor-PrimaryMonitor {
   try {
@@ -479,6 +500,7 @@ function Animate-Double {
   $anim = New-Object System.Windows.Media.Animation.DoubleAnimation
   $anim.To = $To
   $anim.Duration = New-Object System.Windows.Duration([TimeSpan]::FromMilliseconds($Ms))
+  [System.Windows.Media.Animation.Timeline]::SetDesiredFrameRate($anim, 60)
   if ($EaseType -eq 'Back') {
     $ease = New-Object System.Windows.Media.Animation.BackEase
     $ease.EasingMode = [System.Windows.Media.Animation.EasingMode]::EaseOut
@@ -490,6 +512,12 @@ function Animate-Double {
     $anim.EasingFunction = $ease
   }
   $Target.BeginAnimation($Prop, $anim)
+}
+
+function Mark-AnimBusy {
+  param([int]$Ms = 520)
+  $until = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + $Ms
+  if ($until -gt $script:animBusyUntil) { $script:animBusyUntil = $until }
 }
 
 function Trigger-TactilePop {
@@ -532,8 +560,8 @@ function Set-SatelliteVisible {
   }
 }
 
-# Smooth 60fps CornerRadius morph timer (17 <-> 26)
-$radiusTimer = New-Object System.Windows.Threading.DispatcherTimer
+# Smooth 60fps CornerRadius morph timer (17 <-> 26) at Render priority
+$radiusTimer = New-Object System.Windows.Threading.DispatcherTimer([System.Windows.Threading.DispatcherPriority]::Render)
 $radiusTimer.Interval = [TimeSpan]::FromMilliseconds(16)
 $radiusTimer.Add_Tick({
   $diff = $script:targetRadius - $script:curRadius
@@ -565,30 +593,29 @@ $outsideClickTimer.Add_Tick({
 function Set-ExpandedState {
   param([bool]$Expand)
   $script:isExpanded = $Expand
+  Mark-AnimBusy 660
   Trigger-TactilePop
   if ($Expand) {
-    # Ensure cards are populated BEFORE measuring exact height so 100% of the 680ms spring curve is visible!
+    # Ensure cards are populated BEFORE measuring exact height so 100% of the spring curve is visible!
     Update-ExpandedCards
     $expandBody.Measure((New-Object System.Windows.Size(370, 1000)))
     $exactH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
     $script:targetRadius = 26.0
     $radiusTimer.Start()
     $outsideClickTimer.Start()
-    Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 42 460 'Cubic'
+    Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 42 420 'Cubic'
     Animate-PillWidth 372
-    Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $exactH 680 'Back' 0.28
-    Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 1.0 420 'Cubic'
-    Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 600 'Back' 0.26
-    Animate-Double $expandBlur ([System.Windows.Media.Effects.BlurEffect]::RadiusProperty) 0.0 420 'Cubic'
+    Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $exactH 580 'Back' 0.28
+    Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 1.0 340 'Cubic'
+    Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 520 'Back' 0.24
   } else {
     $outsideClickTimer.Stop()
     $script:targetRadius = 17.0
     $radiusTimer.Start()
-    Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 34 400 'Cubic'
-    Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) 0.0 460 'Cubic'
-    Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 0.0 240 'Cubic'
-    Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) -10.0 340 'Cubic'
-    Animate-Double $expandBlur ([System.Windows.Media.Effects.BlurEffect]::RadiusProperty) 6.0 240 'Cubic'
+    Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 34 360 'Cubic'
+    Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) 0.0 400 'Cubic'
+    Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 0.0 200 'Cubic'
+    Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) -10.0 300 'Cubic'
   }
 }
 
@@ -599,7 +626,7 @@ function Notify-BridgeJump {
     $wc.Encoding = [System.Text.Encoding]::UTF8
     $wc.Headers.Add('Content-Type', 'application/json; charset=utf-8')
     $payload = @{ taskId = $TaskId; title = $TaskTitle } | ConvertTo-Json -Compress
-    [void]$wc.UploadString("http://127.0.0.1:$BridgePort/api/island/jump", 'POST', $payload)
+    $wc.UploadStringAsync([Uri]"http://127.0.0.1:$BridgePort/api/island/jump", 'POST', $payload)
   } catch {}
 }
 
@@ -609,7 +636,7 @@ function Notify-BridgeHandoff {
     $wc = New-Object System.Net.WebClient
     $wc.Headers.Add('Content-Type', 'application/json')
     $body = if ($DesktopVisible) { '{"desktopVisible":true}' } else { '{"desktopVisible":false}' }
-    [void]$wc.UploadString("http://127.0.0.1:$BridgePort/api/island/handoff", 'POST', $body)
+    $wc.UploadStringAsync([Uri]"http://127.0.0.1:$BridgePort/api/island/handoff", 'POST', $body)
   } catch {}
 }
 
@@ -638,14 +665,15 @@ function Set-IslandVisible {
     $script:isShown = $true
     $dockPanelRoot.IsHitTestVisible = $true
     Notify-BridgeHandoff $true
+    Mark-AnimBusy 540
     [void][MavityWin32]::SetWindowPos(
       $script:hwnd,
       [MavityWin32]::HWND_TOPMOST,
       0, 0, 0, 0,
       ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE)
     )
-    Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 540 'Back' 0.34
-    Animate-Double $dockPanelRoot ([System.Windows.UIElement]::OpacityProperty) 1.0 260 'Cubic'
+    Animate-Double $dockSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 480 'Back' 0.34
+    Animate-Double $dockPanelRoot ([System.Windows.UIElement]::OpacityProperty) 1.0 240 'Cubic'
   } else {
     $script:isShown = $false
     $script:isExpanded = $false
@@ -1094,33 +1122,36 @@ function Update-IslandUI {
   }
   Animate-PillWidth $desiredWidth
 
-  $pillBrush   = New-Object System.Windows.Media.SolidColorBrush $pillBgCol
-  $borderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(135, $accentCol.R, $accentCol.G, $accentCol.B))
-  $badgeBg     = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(36, $accentCol.R, $accentCol.G, $accentCol.B))
-  $accentBrush = New-Object System.Windows.Media.SolidColorBrush $accentCol
-  $fgBrush     = New-Object System.Windows.Media.SolidColorBrush $fgCol
-  $mutedBrush  = New-Object System.Windows.Media.SolidColorBrush $mutedCol
+  $themeSig = ('{0}|{1}|{2}|{3}|{4}' -f $pillBgCol.ToString(), $accentCol.ToString(), $fgCol.ToString(), $mutedCol.ToString(), $leadKind)
+  if ($themeSig -ne $script:lastThemeSig) {
+    $script:lastThemeSig = $themeSig
+    $pillBrush   = New-Object System.Windows.Media.SolidColorBrush $pillBgCol; $pillBrush.Freeze()
+    $borderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(135, $accentCol.R, $accentCol.G, $accentCol.B)); $borderBrush.Freeze()
+    $badgeBg     = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(36, $accentCol.R, $accentCol.G, $accentCol.B)); $badgeBg.Freeze()
+    $accentBrush = New-Object System.Windows.Media.SolidColorBrush $accentCol; $accentBrush.Freeze()
+    $fgBrush     = New-Object System.Windows.Media.SolidColorBrush $fgCol; $fgBrush.Freeze()
+    $mutedBrush  = New-Object System.Windows.Media.SolidColorBrush $mutedCol; $mutedBrush.Freeze()
 
-  $mainPill.Background = $pillBrush
-  $mainPill.BorderBrush = $borderBrush
-  $leadBadge.Background = if ($leadKind -ne 'idle') { $badgeBg } else { [System.Windows.Media.Brushes]::Transparent }
-  $wave1.Background = $accentBrush
-  $wave2.Background = $accentBrush
-  $wave3.Background = $accentBrush
-  $idleDot.Fill = $mutedBrush
-  $globeIcon.Stroke = $accentBrush
-  $termIcon.Stroke = $accentBrush
-  $alertIcon.Stroke = $accentBrush
-  $checkIcon.Stroke = $accentBrush
-  $countBadge.Background = $badgeBg
-  $countBadgeText.Foreground = $accentBrush
-  $titleText.Foreground = if ($leadKind -eq 'idle') { $mutedBrush } else { $fgBrush }
-  $timerText.Foreground = $accentBrush
+    $mainPill.Background = $pillBrush
+    $mainPill.BorderBrush = $borderBrush
+    $leadBadge.Background = if ($leadKind -ne 'idle') { $badgeBg } else { [System.Windows.Media.Brushes]::Transparent }
+    $wave1.Background = $accentBrush
+    $wave2.Background = $accentBrush
+    $wave3.Background = $accentBrush
+    $idleDot.Fill = $mutedBrush
+    $globeIcon.Stroke = $accentBrush
+    $termIcon.Stroke = $accentBrush
+    $alertIcon.Stroke = $accentBrush
+    $checkIcon.Stroke = $accentBrush
+    $countBadge.Background = $badgeBg
+    $countBadgeText.Foreground = $accentBrush
+    $titleText.Foreground = if ($leadKind -eq 'idle') { $mutedBrush } else { $fgBrush }
+    $timerText.Foreground = $accentBrush
 
-  # Liquid-detach perfect-circle satellite bubble
-  $satBubble.Background = $pillBrush
-  $satBubble.BorderBrush = $borderBrush
-  $satText.Foreground = $accentBrush
+    $satBubble.Background = $pillBrush
+    $satBubble.BorderBrush = $borderBrush
+    $satText.Foreground = $accentBrush
+  }
   if ((-not $script:isExpanded) -and ($active.Count -ge 2)) {
     $satText.Text = '+' + ($active.Count - 1)
     Set-SatelliteVisible $true
@@ -1149,19 +1180,17 @@ $script:hwnd = $helperInit.Handle
   ([MavityWin32]::SWP_NOMOVE -bor [MavityWin32]::SWP_NOSIZE -bor [MavityWin32]::SWP_NOACTIVATE -bor [MavityWin32]::SWP_SHOWWINDOW)
 )
 
-$uiTimer = New-Object System.Windows.Threading.DispatcherTimer
-$uiTimer.Interval = [TimeSpan]::FromMilliseconds(220)
-$uiTimer.Add_Tick({ Update-IslandUI })
+$uiTimer = New-Object System.Windows.Threading.DispatcherTimer([System.Windows.Threading.DispatcherPriority]::Background)
+$uiTimer.Interval = [TimeSpan]::FromMilliseconds(260)
+$uiTimer.Add_Tick({
+  if ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $script:animBusyUntil) { return }
+  Update-IslandUI
+})
 
-$pollTimer = New-Object System.Windows.Threading.DispatcherTimer
-$pollTimer.Interval = [TimeSpan]::FromMilliseconds(900)
-$pollTimer.Add_Tick({
-  try {
-    $json = $webClient.DownloadString("http://127.0.0.1:$BridgePort/api/island/state")
-    $parsed = $json | ConvertFrom-Json
-    $script:lastState = $parsed
-    $script:failCount = 0
-  } catch {
+$webClient.Add_DownloadStringCompleted({
+  param($sender, $e)
+  $script:pollInFlight = $false
+  if ($e.Error -or $e.Cancelled) {
     $script:failCount++
     if ($script:failCount -ge 16) {
       $pollTimer.Stop()
@@ -1169,6 +1198,24 @@ $pollTimer.Add_Tick({
       $window.Close()
       $app.Shutdown()
     }
+    return
+  }
+  try {
+    $script:lastState = ($e.Result | ConvertFrom-Json)
+    $script:failCount = 0
+  } catch {}
+})
+
+$pollTimer = New-Object System.Windows.Threading.DispatcherTimer([System.Windows.Threading.DispatcherPriority]::Background)
+$pollTimer.Interval = [TimeSpan]::FromMilliseconds(950)
+$pollTimer.Add_Tick({
+  if ($script:pollInFlight) { return }
+  if ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $script:animBusyUntil) { return }
+  try {
+    $script:pollInFlight = $true
+    $webClient.DownloadStringAsync([Uri]"http://127.0.0.1:$BridgePort/api/island/state")
+  } catch {
+    $script:pollInFlight = $false
   }
 })
 
