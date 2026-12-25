@@ -468,6 +468,7 @@
       afdianUrl: '',
       wechatQr: '',
       supportersUrl: '',
+      supportersFallbackUrl: '',
       supporters: [],
       storageKey: 'skye-sponsor-modal:cache'
     }, userOptions || {});
@@ -620,8 +621,22 @@
         '</div>';
     }
 
+    async function fetchFromUrl(url) {
+      if (!url) return null;
+      try {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(url + sep + '_t=' + Math.floor(Date.now() / 60000), { cache: 'no-cache' });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return Array.isArray(data) ? data : (Array.isArray(data && data.supporters) ? data.supporters : null);
+      } catch (_) {
+        return null;
+      }
+    }
+
     async function refresh() {
-      if (!opts.supportersUrl) {
+      const urls = [opts.supportersUrl, opts.supportersFallbackUrl].filter(Boolean);
+      if (urls.length === 0) {
         isLoading = true;
         render();
         setTimeout(() => { isLoading = false; if (isOpen) render(); }, 300);
@@ -629,19 +644,16 @@
       }
       isLoading = true;
       render();
-      try {
-        const res = await fetch(opts.supportersUrl, { cache: 'no-cache' });
-        if (res.ok) {
-          const data = await res.json();
-          const items = Array.isArray(data) ? data : (Array.isArray(data.supporters) ? data.supporters : null);
-          if (items) {
-            supporters = items;
-            if (opts.storageKey) {
-              try { localStorage.setItem(opts.storageKey, JSON.stringify(items)); } catch (_) {}
-            }
+      for (const url of urls) {
+        const items = await fetchFromUrl(url);
+        if (items) {
+          supporters = items;
+          if (opts.storageKey) {
+            try { localStorage.setItem(opts.storageKey, JSON.stringify(items)); } catch (_) {}
           }
+          break;
         }
-      } catch (_) {}
+      }
       isLoading = false;
       if (isOpen) render();
     }

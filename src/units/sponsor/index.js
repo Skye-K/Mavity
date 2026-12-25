@@ -14,6 +14,7 @@ const DEFAULT_CONFIG = {
   afdianUrl: '',
   wechatQr: '',
   supportersUrl: '',
+  supportersFallbackUrl: '',
   supporters: [],
   storageKey: 'mavity:sponsor:cache'
 };
@@ -243,8 +244,23 @@ function mount(ctx) {
       '</div>';
   }
 
+  async function fetchSupportersFromUrl(url) {
+    if (!url) return null;
+    try {
+      const sep = url.includes('?') ? '&' : '?';
+      const res = await fetch(url + sep + '_t=' + Math.floor(Date.now() / 60000), { cache: 'no-cache' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const items = Array.isArray(data) ? data : (Array.isArray(data && data.supporters) ? data.supporters : null);
+      return items;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function refreshSupporters() {
-    if (!cfg.supportersUrl) {
+    const urls = [cfg.supportersUrl, cfg.supportersFallbackUrl].filter(Boolean);
+    if (urls.length === 0) {
       isLoading = true;
       render();
       setTimeout(() => {
@@ -255,17 +271,14 @@ function mount(ctx) {
     }
     isLoading = true;
     render();
-    try {
-      const res = await fetch(cfg.supportersUrl, { cache: 'no-cache' });
-      if (res.ok) {
-        const data = await res.json();
-        const items = Array.isArray(data) ? data : (Array.isArray(data.supporters) ? data.supporters : null);
-        if (items) {
-          supporters = items;
-          saveCachedSupporters(cfg.storageKey, items);
-        }
+    for (const url of urls) {
+      const items = await fetchSupportersFromUrl(url);
+      if (items) {
+        supporters = items;
+        saveCachedSupporters(cfg.storageKey, items);
+        break;
       }
-    } catch (_) {}
+    }
     isLoading = false;
     if (isOpen) render();
   }
