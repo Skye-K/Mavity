@@ -174,7 +174,11 @@ function mount(ctx) {
 
     modal.innerHTML =
       '<div class="mavity-sp-header">' +
-        '<div class="mavity-sp-title">' + ctx.icon('heart', { size: 17 }) + '<span>' + t('title') + '</span></div>' +
+        '<div class="mavity-sp-title">' +
+          ctx.icon('heart', { size: 17 }) +
+          '<span>' + t('title') + '</span>' +
+          '<span class="mavity-sp-author-tag">' + t('authorTag') + '</span>' +
+        '</div>' +
         '<div class="mavity-sp-header-actions">' +
           '<button type="button" class="mavity-sp-icon-btn' + (isLoading ? ' mavity-spinning' : '') + '" data-sp-action="refresh" title="' + t('refresh') + '">' + ctx.icon('refresh', { size: 15 }) + '</button>' +
           '<button type="button" class="mavity-sp-icon-btn" data-sp-action="close" title="' + t('close') + '">' + ctx.icon('close', { size: 15 }) + '</button>' +
