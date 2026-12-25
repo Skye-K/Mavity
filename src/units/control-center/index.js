@@ -64,7 +64,16 @@ function mount(ctx) {
       ? window.__MAVITY__.logs()
       : [];
     const allLines = cachedDiag.lines.concat(browserLogs);
-    const errCount = allLines.filter((l) => /\[ERROR\]/i.test(l)).length;
+    // Only count errors from the current active session (since the latest successful injection)
+    let sessionStart = 0;
+    for (let i = cachedDiag.lines.length - 1; i >= 0; i--) {
+      if (cachedDiag.lines[i].includes('Injected runtime')) {
+        sessionStart = i;
+        break;
+      }
+    }
+    const activeSessionLines = cachedDiag.lines.slice(sessionStart).concat(browserLogs);
+    const errCount = activeSessionLines.filter((l) => /\[ERROR\]/i.test(l)).length;
 
     dot.classList.remove('mavity-ok', 'mavity-warn');
     if (!cachedDiag.online) {
