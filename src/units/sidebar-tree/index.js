@@ -22,6 +22,7 @@ const DEFAULT_CONFIG = {
   enableProjectGrouping: true,
   enableConversationGrouping: true,
   enableMentionGrouping: true,
+  skipSubfoldersInProjects: true,
   minExplicitGroupSize: 1,
   minSeparatorGroupSize: 2,
   folderPosition: 'top',     // 'top' | 'bottom' | 'inline'
@@ -253,12 +254,21 @@ function mount(ctx) {
     return arr;
   }
 
+  function isNamedNativeProject(label) {
+    const s = String(label || '').trim();
+    if (!s) return false;
+    return !/^(playground|other|others|no project|unassigned|general|default|未分类|无项目|其他)$/i.test(s);
+  }
+
   /**
    * Build conversation-level subgroups inside a single project block.
    */
   function buildConversationNodes(projectBlock) {
     const convs = projectBlock.conversations;
     if (!cfg.enableConversationGrouping || convs.length === 0) {
+      return convs.map((c) => ({ kind: 'conv', row: c }));
+    }
+    if (cfg.skipSubfoldersInProjects !== false && isNamedNativeProject(projectBlock.projectLabel)) {
       return convs.map((c) => ({ kind: 'conv', row: c }));
     }
 
@@ -466,6 +476,14 @@ function mount(ctx) {
       if (parts.length >= 3) {
         ownerProjectLabel = parts[parts.length - 2].trim();
       }
+    }
+
+    if (cfg.skipSubfoldersInProjects !== false && isNamedNativeProject(ownerProjectLabel)) {
+      if (bindingsMap[activeId]) {
+        delete bindingsMap[activeId];
+        saveCollapsedState(cfg.bindingsStorageKey, bindingsMap);
+      }
+      return false;
     }
 
     const detectedFolder = selectors.detectActiveChatMentionFolder(ownerProjectLabel);
