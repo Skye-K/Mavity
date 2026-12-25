@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mavity — Modular Enhancement Toolkit for Antigravity</title>
+  <meta name="description"
+    content="Mavity 是面向 Antigravity 桌面客户端的模块化前端增强套件：零参数自动挂载、14 个独立功能单元、桌面级灵动岛、主题与动态壁纸、二级目录与跨端日历同步。" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body id="top">
+  <!-- Minimalist Sticky Navigation -->
+  <header class="site-header">
+    <div class="nav-inner">
+      <a href="#top" class="wordmark" aria-label="Mavity Home">
+        <span class="wordmark-mark" aria-hidden="true">M</span>
+        <span class="wordmark-text">Mavity</span>
+        <span class="wordmark-ver">1.5</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary">
+        <a href="#showcase" data-i18n="nav.showcase">实机界面</a>
+        <a href="#island" data-i18n="nav.island">灵动岛</a>
+        <a href="#themes" data-i18n="nav.themes">主题工作室</a>
+        <a href="#privacy" data-i18n="nav.privacy">隐私打码</a>
+        <a href="#units" data-i18n="nav.units">14 个单元</a>
+        <a href="#install" data-i18n="nav.install">快速开始</a>
+      </nav>
+
+      <div class="nav-right">
+        <button type="button" class="lang-btn" id="langToggle" aria-label="Switch Language">
+          <span class="lang-opt active" data-lang="zh">中文</span>
+          <span class="lang-div">/</span>
+          <span class="lang-opt" data-lang="en">EN</span>
+        </button>
+        <a href="#install" class="nav-cta" data-i18n="nav.get">获取 Mavity</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- =========================================================
+         POSTER 01 : FULL-BLEED WIDESCREEN HERO POSTER (LIGHT)
+    ========================================================== -->
+    <section class="poster-hero">
+      <div class="poster-hero-bg" aria-hidden="true"></div>
+      <div class="poster-hero-scrim" aria-hidden="true"></div>
+
+      <div class="poster-hero-content">
+        <p class="hero-kicker" data-i18n="hero.kicker">MAVITY 1.5 · 专为 ANTIGRAVITY 桌面客户端打造</p>
+        <h1 class="hero-headline">
+          <span data-i18n="hero.line1">为 Antigravity 装上</span>
+          <span class="hero-headline-muted" data-i18n="hero.line2">灵动岛、主题与 14 项增强。</span>
+        </h1>
+        <p class="hero-lead" data-i18n="hero.lead">
+          Mavity 是面向 Antigravity 桌面端的模块化插件套件——零启动参数自动挂载，原生融入灵动岛任务监控、动态壁纸换肤、侧边栏二级目录、一键隐私打码与 iCloud 日历同步。
+        </p>
+        <div class="hero-actions">
+          <a href="#install" class="btn btn-dark" data-i18n="hero.ctaPrimary">一分钟安装使用</a>
+          <a href="#units" class="btn btn-outline-dark" data-i18n="hero.ctaSecondary">浏览全部 14 个单元</a>
+        </div>
+      </div>
+
+      <div class="hero-spec-strip">
+        <div class="spec-strip-inner">
+          <div class="spec-fact">
+            <span class="spec-num">14</span>
+            <span class="spec-cap" data-i18n="hero.f1">独立可插拔单元</span>
+          </div>
+          <div class="spec-fact">
+            <span class="spec-num">Zero-Flag</span>
+            <span class="spec-cap" data-i18n="hero.f2">DevToolsActivePort 自动发现</span>
+          </div>
+          <div class="spec-fact">
+            <span class="spec-num">0 Byte</span>
+            <span class="spec-cap" data-i18n="hero.f3">本地数据库与记录篡改</span>
+          </div>
+          <div class="spec-fact">
+            <span class="spec-num">Win · macOS</span>
+            <span class="spec-cap" data-i18n="hero.f4">一键静默常驻守护</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         POSTER 01.5 : REAL ANTIGRAVITY + MAVITY SHOWCASE GALLERY
+    ========================================================== -->
+    <section class="poster-showcase" id="showcase">
+      <div class="wrap">
+        <div class="showcase-head">
+          <p class="banner-kicker dark" data-i18n="showcase.kicker">REAL INTERFACE · CAPTURED IN ANTIGRAVITY</p>
+          <h2 class="banner-headline left" data-i18n="showcase.title">所见即所得，与原生界面<br />浑然一体。</h2>
+          <p class="banner-lead left showcase-lead" data-i18n="showcase.lead">
+            以下均为 Mavity 在 Antigravity 桌面端（抹茶宣纸 + 青岚流云主题）下的真实运行画面。顶栏效率胶囊、居中灵动岛、右侧大纲与右下角统一停靠栏自然融入，不破坏任何原生交互。
+          </p>
+        </div>
+
+        <!-- Full-Width Real Desktop Capture -->
+        <div class="desktop-frame">
+          <img src="./assets/screens/desktop-main.jpg" alt="Antigravity desktop running Mavity" class="desktop-shot"
+            loading="lazy" />
+          <div class="desktop-caption-bar">
+            <div class="cap-tags">
+              <span data-i18n="showcase.tag1">顶部居中 · 灵动岛</span>
+              <span data-i18n="showcase.tag2">顶栏右侧 · 效率胶囊</span>
+              <span data-i18n="showcase.tag3">右侧悬浮 · 对话大纲</span>
+              <span data-i18n="showcase.tag4">右下角 · 统一停靠栏</span>
+            </div>
+            <img src="./assets/screens/dock-bar.png" alt="Mavity bottom-right floating dock" class="dock-closeup"
+              loading="lazy" />
+          </div>
+        </div>
+
+        <!-- Interactive Real Plugin Panels Stage -->
+        <div class="panels-showcase">
+          <div class="panels-left">
+            <p class="banner-kicker dark" data-i18n="showcase.panelKicker">PLUGIN PANELS · POLISHED PREVIEW</p>
+            <h3 class="panels-title" id="panelTitle">Mavity 统一控制中心</h3>
+            <p class="panels-desc" id="panelDesc">点击右下角 Mavity 胶囊即刻呼出：顶部 7 大高频快捷入口、下方 14
+              个功能单元独立开关，以及侧边栏排序、灵动岛模式、语言与诊断日志一站式管理。</p>
+
+            <div class="panel-selector" id="panelSelector" role="tablist" aria-label="Mavity plugin screens">
+              <button type="button" class="ps-btn active" data-panel="control"
+                data-i18n="showcase.pControl">控制中心</button>
+              <button type="button" class="ps-btn" data-panel="theme" data-i18n="showcase.pTheme">主题与壁纸</button>
+              <button type="button" class="ps-btn" data-panel="usage" data-i18n="showcase.pUsage">效率统计看板</button>
+              <button type="button" class="ps-btn" data-panel="calendar" data-i18n="showcase.pCalendar">日历与提醒同步</button>
+              <button type="button" class="ps-btn" data-panel="reading" data-i18n="showcase.pReading">阅读排版与导出</button>
+              <button type="button" class="ps-btn" data-panel="files" data-i18n="showcase.pFiles">项目文件速览</button>
+            </div>
+
+            <div class="panel-highlights" id="panelHighlights"></div>
+          </div>
+
+          <div class="panels-stage">
+            <div class="stage-canvas" id="panelStageCanvas">
+              <img src="./assets/screens/control-center.png" alt="Mavity Control Center" class="stage-img main-shot"
+                id="panelImgPrimary" />
+              <img src="./assets/screens/chat-exporter.png" alt="Mavity Chat Exporter"
+                class="stage-img secondary-shot hidden" id="panelImgSecondary" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         POSTER 02 : FULL-BLEED CINEMA BANNER — DYNAMIC ISLAND (DARK)
+    ========================================================== -->
+    <section class="poster-island" id="island">
+      <div class="poster-island-bg" aria-hidden="true"></div>
+      <div class="poster-island-scrim" aria-hidden="true"></div>
+
+      <div class="poster-island-inner">
+        <p class="banner-kicker amber" data-i18n="island.kicker">DYNAMIC ISLAND · IN-APP &amp; WINDOWS WPF</p>
+        <h2 class="banner-headline light" data-i18n="island.title">让每一次任务，悬浮于视野中心。</h2>
+        <p class="banner-lead light" data-i18n="island.lead">
+          基于 WWDC 2023 弹簧动效打造。窗口内主岛与分离副气泡实时轮播多任务；切到其他应用时，Windows 无边框 WPF 桌面灵动岛无缝接力，点击直达对应对话。
+        </p>
+
+        <!-- Interactive Floating Dynamic Island Hero Stage -->
+        <div class="island-stage">
+          <div class="live-island" id="liveIsland" role="button" tabindex="0" aria-expanded="false">
+            <div class="li-compact">
+              <div class="li-wave" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <span class="li-title" data-i18n="island.task1">重构 Mavity 官网宽幅海报排版</span>
+              <span class="li-time" id="islandTimer">01:42</span>
+            </div>
+
+            <div class="li-expanded">
+              <div class="li-exp-head">
+                <span data-i18n="island.liveHeader">实时运行中的任务 (2)</span>
+                <span class="li-exp-tag">CDP · LIVE</span>
+              </div>
+              <div class="li-exp-row active">
+                <div class="li-wave" aria-hidden="true"><span></span><span></span><span></span></div>
+                <div class="li-exp-text">
+                  <strong data-i18n="island.task1">重构 Mavity 官网宽幅海报排版</strong>
+                  <span>Mavity · docs/index.html</span>
+                </div>
+                <span class="li-exp-clock" id="islandTimer2">01:42</span>
+              </div>
+              <div class="li-exp-row waiting">
+                <span class="li-amber-dot"></span>
+                <div class="li-exp-text">
+                  <strong data-i18n="island.task2">iCloud CalDAV 待办增量同步</strong>
+                  <span data-i18n="island.waitingSub">等待确认 · 点击立即跳转对话</span>
+                </div>
+                <span class="li-exp-clock">00:29</span>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="live-satellite" id="liveSatellite" aria-label="Expand secondary task">
+            <span class="li-amber-dot"></span>
+            <span>+1</span>
+          </button>
+        </div>
+
+        <p class="island-interact-hint" data-i18n="island.hint">点击上方灵动岛或副气泡，体验实时展开与收起</p>
+
+        <div class="island-pillars">
+          <div class="pillar">
+            <h3 data-i18n="island.p1Title">前后台无缝接力</h3>
+            <p data-i18n="island.p1Desc">Win32 遮挡感知防双岛重影，最小化客户端瞬间切换至桌面顶栏。</p>
+          </div>
+          <div class="pillar">
+            <h3 data-i18n="island.p2Title">IDE 跨端任务聚合</h3>
+            <p data-i18n="island.p2Desc">通过 <code>ide-task-reporter</code> 接入代码编辑器任务，一处纵览全局进度。</p>
+          </div>
+          <div class="pillar">
+            <h3 data-i18n="island.p3Title">配额与异常即时感知</h3>
+            <p data-i18n="island.p3Desc">自动识别模型配额上限与中断报错，立刻停表并给出清晰状态提示。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         POSTER 03 : FULL-BLEED INTERACTIVE THEME STUDIO BANNER
+    ========================================================== -->
+    <section class="poster-themes" id="themes" data-theme-surface="matcha-paper">
+      <div class="poster-themes-inner">
+        <div class="themes-copy">
+          <p class="banner-kicker theme-kicker" data-i18n="themes.kicker">THEME STUDIO · 8 PALETTES &amp; LIVE
+            WALLPAPERS</p>
+          <h2 class="banner-headline theme-title" data-i18n="themes.title">一种氛围，一整个工作空间。</h2>
+          <p class="banner-lead theme-lead" data-i18n="themes.lead">
+            内置 8 套克制打磨的深浅色主题与 9 款内置壁纸，并支持本地 MP4 / WebM 硬件解码动态视频壁纸、GIF、对话生成图一键设为壁纸，以及毛玻璃不透明度与护眼遮罩实时微调。
+          </p>
+
+          <div class="theme-picker-bar" id="themePickerBar" role="radiogroup" aria-label="Theme Studio Presets"></div>
+
+          <div class="theme-meta-row">
+            <div>
+              <span class="meta-label" data-i18n="themes.currentLabel">当前预览主题</span>
+              <strong class="meta-value" id="activeThemeName">抹茶宣纸 · Matcha Paper</strong>
+            </div>
+            <div>
+              <span class="meta-label" data-i18n="themes.videoLabel">动态壁纸引擎</span>
+              <strong class="meta-value" data-i18n="themes.videoVal">MP4 / WebM Range 流式解码</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="themes-stage">
+          <div class="studio-slab" id="studioSlab">
+            <div class="slab-wallpaper" id="slabWallpaper"></div>
+            <div class="slab-glass">
+              <div class="slab-bar">
+                <span class="slab-dots"><i></i><i></i><i></i></span>
+                <span class="slab-title">Theme Studio</span>
+                <span class="slab-mode" id="slabModeBadge">LIGHT</span>
+              </div>
+              <div class="slab-body">
+                <div class="slab-msg-u" data-i18n="themes.samplePrompt">把背景调成柔和的宣纸质感，代码块保持高对比度可读。</div>
+                <div class="slab-msg-a">
+                  <div class="slab-a-title">Antigravity · Reading Enhancer</div>
+                  <p data-i18n="themes.sampleReply">已应用实时 CSS 变量同步至主窗口与第三方 <code>plugin://</code>
+                    面板，窗口最小化时自动暂停视频壁纸解码以节省功耗。</p>
+                </div>
+                <div class="slab-sliders">
+                  <div class="slab-slider">
+                    <span data-i18n="themes.sOpacity">玻璃通透</span>
+                    <div class="slider-track">
+                      <div class="slider-fill" style="width: 82%"></div>
+                    </div>
+                    <code>82%</code>
+                  </div>
+                  <div class="slab-slider">
+                    <span data-i18n="themes.sScrim">护眼遮罩</span>
+                    <div class="slider-track">
+                      <div class="slider-fill" style="width: 24%"></div>
+                    </div>
+                    <code>16%</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         POSTER 03.5 : FLAGSHIP PRIVACY BLUR SPOTLIGHT BANNER (DARK)
+    ========================================================== -->
+    <section class="poster-privacy" id="privacy">
+      <div class="wrap">
+        <div class="privacy-spot-head">
+          <div>
+            <p class="banner-kicker sage" data-i18n="privacy.kicker">PRIVACY BLUR · SCREEN-SHARE READY</p>
+            <h2 class="banner-headline light left" data-i18n="privacy.title">一键隐去敏感信息。放心投屏与录屏。</h2>
+            <p class="banner-lead light left" data-i18n="privacy.lead">
+              开会演示、录制教程或共享桌面时，只需按下 <code>Alt+P</code>。侧边栏所有已固定对话、项目名称与嵌套文件夹瞬间进入柔和磨砂打码状态，顶部弹出醒目的绿色「隐私打码中 (Alt+P)」状态胶囊，再次按下毫秒级还原。
+            </p>
+          </div>
+          <div class="privacy-shortcut-badge" aria-label="Shortcut Alt plus P">
+            <span class="psb-label" data-i18n="privacy.keyLabel">全局快捷键</span>
+            <div class="psb-keys"><kbd>Alt</kbd><i>+</i><kbd>P</kbd></div>
+          </div>
+        </div>
+
+        <div class="privacy-shot-frame">
+          <img src="./assets/screens/privacy-blur.jpg" alt="Mavity Privacy Blur mode active in Antigravity" class="privacy-shot" loading="lazy" />
+        </div>
+
+        <div class="privacy-pillars">
+          <div class="pillar">
+            <span class="pillar-num">01</span>
+            <h3 data-i18n="privacy.p1Title">顶栏醒目状态胶囊</h3>
+            <p data-i18n="privacy.p1Desc">开启后顶部居中常驻绿色 <code>隐私打码中 (Alt+P)</code> 胶囊，随时确认当前处于安全录屏状态，点击即可退出。</p>
+          </div>
+          <div class="pillar">
+            <span class="pillar-num">02</span>
+            <h3 data-i18n="privacy.p2Title">侧边栏全量磨砂遮蔽</h3>
+            <p data-i18n="privacy.p2Desc">自动覆盖已固定对话、项目列表、二级文件夹与路径面包屑，只留清爽工作区给观众。</p>
+          </div>
+          <div class="pillar">
+            <span class="pillar-num">03</span>
+            <h3 data-i18n="privacy.p3Title">纯 CSS 零延迟还原</h3>
+            <p data-i18n="privacy.p3Desc">不修改任何 DOM 文本内容，不影响正常切换对话或发送消息，按一下立刻恢复高清原貌。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         POSTER 04 : DUAL WIDESCREEN EDITORIAL SPLIT BANNERS
+    ========================================================== -->
+    <section class="poster-split" id="workflow">
+      <!-- Left Panel: Sidebar Tree & Command Palette -->
+      <article class="split-panel panel-light">
+        <div class="split-panel-inner">
+          <p class="banner-kicker dark" data-i18n="split.leftKicker">SIDEBAR TREE &amp; COMMAND PALETTE</p>
+          <h2 class="split-title" data-i18n="split.leftTitle">再庞杂的多项目对话，也能井井有条。</h2>
+          <p class="split-desc" data-i18n="split.leftDesc">
+            在 Projects 视图中自动按分隔符、<code>[分类名]</code> / <code>《书名》</code> 或 <code>@文件夹</code> 归类为二级可折叠目录；随时按下
+            <code>Ctrl+K</code> 模糊搜索对话、项目文件与全部指令。
+          </p>
+
+          <div class="editorial-tree-demo">
+            <div class="et-folder open">
+              <button type="button" class="et-folder-btn" data-et-toggle>
+                <span class="et-arrow">▾</span>
+                <strong data-i18n="split.f1">Mavity 插件套件</strong>
+                <span class="et-count">3</span>
+              </button>
+              <div class="et-list">
+                <div class="et-item active" data-i18n="split.c1">[官网] 宽幅产品宣传页重构</div>
+                <div class="et-item" data-i18n="split.c2">[灵动岛] WPF 桌面顶栏接力</div>
+                <div class="et-item" data-i18n="split.c3">[浏览器] Ctrl+滚轮锚点缩放</div>
+              </div>
+            </div>
+            <div class="et-folder open">
+              <button type="button" class="et-folder-btn" data-et-toggle>
+                <span class="et-arrow">▾</span>
+                <strong data-i18n="split.f2">Design System · 交互规范</strong>
+                <span class="et-count">2</span>
+              </button>
+              <div class="et-list">
+                <div class="et-item" data-i18n="split.c4">[规范] 色彩与毛玻璃层级体系</div>
+                <div class="et-item" data-i18n="split.c5">[组件] 弹窗动效与无障碍焦距校验</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Right Panel: Privacy Blur & Cross-Device Calendar Sync -->
+      <article class="split-panel panel-dark" id="privacyPanel">
+        <div class="split-panel-inner">
+          <p class="banner-kicker amber" data-i18n="split.rightKicker">PRIVACY BLUR &amp; ICLOUD SYNC</p>
+          <h2 class="split-title light" data-i18n="split.rightTitle">投屏安心打码，灵感直达 iPhone。</h2>
+          <p class="split-desc light" data-i18n="split.rightDesc">
+            <code>Alt+P</code> 一键模糊私人对话标题与本地路径，开会录屏零负担；<code>Alt+N</code> 随手记直达绑定对话并自动推送 Apple 日历（iCloud CalDAV），iPhone
+            回家连上 Wi-Fi 自动补推。
+          </p>
+
+          <div class="privacy-demo-card">
+            <div class="pd-head">
+              <span class="pd-label">Privacy Blur · Alt+P</span>
+              <button type="button" class="pd-toggle" id="privacyDemoToggle" data-i18n="split.tryBlur">试一下打码</button>
+            </div>
+            <div class="pd-rows">
+              <div class="pd-row">
+                <span class="pd-k" data-i18n="split.pRow1">当前项目</span>
+                <span class="pd-v blur-target">C:\Users\kaifeng\Workspace\Secret-Launch</span>
+              </div>
+              <div class="pd-row">
+                <span class="pd-k" data-i18n="split.pRow2">私人对话</span>
+                <span class="pd-v blur-target" data-i18n="split.pVal2">[商业合作] Q1 预算与授权方案草稿</span>
+              </div>
+              <div class="pd-row">
+                <span class="pd-k" data-i18n="split.pRow3">日历同步</span>
+                <span class="pd-v blur-target" data-i18n="split.pVal3">今晚 20:30 · 评审 Mavity v1.5 发布清单</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- =========================================================
+         SECTION 05 : EDITORIAL SPEC CATALOG — ALL 14 UNITS
+    ========================================================== -->
+    <section class="section-catalog" id="units">
+      <div class="wrap">
+        <div class="catalog-header">
+          <div>
+            <p class="banner-kicker dark" data-i18n="units.kicker">MODULAR ARCHITECTURE · 14 UNITS</p>
+            <h2 class="catalog-title" data-i18n="units.title">14 个独立功能单元，按需组合。</h2>
+          </div>
+          <div class="catalog-filters" id="unitFilterBar" role="tablist">
+            <button type="button" class="cat-tab active" data-filter="all" data-i18n="units.fAll">全部 (14)</button>
+            <button type="button" class="cat-tab" data-filter="workflow" data-i18n="units.fWorkflow">效率与工作流</button>
+            <button type="button" class="cat-tab" data-filter="visual" data-i18n="units.fVisual">视觉与阅读</button>
+            <button type="button" class="cat-tab" data-filter="sync" data-i18n="units.fSync">跨端与同步</button>
+            <button type="button" class="cat-tab" data-filter="system" data-i18n="units.fSystem">系统与控制</button>
+          </div>
+        </div>
+
+        <div class="catalog-grid" id="unitsGrid"></div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         POSTER 06 : FULL-BLEED DARK STUDIO INSTALL & ARCHITECTURE
+    ========================================================== -->
+    <section class="poster-install" id="install">
+      <div class="wrap">
+        <div class="install-top">
+          <div>
+            <p class="banner-kicker amber" data-i18n="install.kicker">GET STARTED · CORE + UNITS</p>
+            <h2 class="banner-headline light left" data-i18n="install.title">一分钟上手，无感常驻。</h2>
+            <p class="banner-lead light left" data-i18n="install.lead">
+              普通用户双击脚本即可一键注册开机静默守护，不受客户端更新影响；开发者可通过热重载模式 5 分钟扩展新单元。
+            </p>
+          </div>
+          <div class="install-tabs" role="tablist">
+            <button type="button" class="inst-tab active" data-inst-tab="user" data-i18n="install.tUser">一键安装</button>
+            <button type="button" class="inst-tab" data-inst-tab="dev" data-i18n="install.tDev">开发者 CLI</button>
+            <button type="button" class="inst-tab" data-inst-tab="api" data-i18n="install.tApi">控制台 API</button>
+          </div>
+        </div>
+
+        <div class="inst-panel active" data-inst-panel="user">
+          <div class="install-steps">
+            <div class="istep">
+              <span class="istep-n">01</span>
+              <h3 data-i18n="install.u1t">准备 Node.js 18+</h3>
+              <p data-i18n="install.u1d">克隆或下载 Mavity 到本地目录，确保本机已安装 Node.js ≥ 18（唯一运行时依赖仅 <code>ws</code>）。</p>
+            </div>
+            <div class="istep">
+              <span class="istep-n">02</span>
+              <h3 data-i18n="install.u2t">运行一键启动脚本</h3>
+              <p data-i18n="install.u2d">Windows 双击 <code>install-mavity.bat</code> 创建原生快捷方式并注册开机静默守护；macOS 双击
+                <code>start-mavity.command</code>。</p>
+            </div>
+            <div class="istep">
+              <span class="istep-n">03</span>
+              <h3 data-i18n="install.u3t">打开即生效，随时可还原</h3>
+              <p data-i18n="install.u3d">正常启动 Antigravity 即可自动挂载，右下角点击 <strong>Mavity</strong> 打开控制中心；卸载双击
+                <code>uninstall-mavity.bat</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="inst-panel" data-inst-panel="dev">
+          <div class="term-box">
+            <div class="term-head">
+              <span>Terminal · PowerShell / Zsh</span>
+              <button type="button" class="copy-btn" data-copy="npm install&#10;npm start&#10;npm run dev"
+                data-i18n="common.copy">复制命令</button>
+            </div>
+            <pre><code><span class="cm"># 1. Install dependencies (only ws)</span>
+npm install
+
+<span class="cm"># 2. Start daemon (auto-discovers DevToolsActivePort + Local Bridge)</span>
+npm start
+
+<span class="cm"># 3. Watch mode (live hot-reload for src/units/*)</span>
+npm run dev</code></pre>
+          </div>
+          <p class="inst-note" data-i18n="install.devNote">个人配置（待办 Markdown 路径、iCloud CalDAV 凭据、项目路径映射）请放在
+            <code>config.local.json</code>，已自动忽略不被提交。</p>
+        </div>
+
+        <div class="inst-panel" data-inst-panel="api">
+          <div class="term-box">
+            <div class="term-head">
+              <span>Antigravity DevTools Console</span>
+              <button type="button" class="copy-btn"
+                data-copy="window.__MAVITY__.list()&#10;window.__MAVITY__.disable('sidebar-tree')&#10;window.__MAVITY__.enable('sidebar-tree')&#10;window.__MAVITY__.disableAll()"
+                data-i18n="common.copy">复制代码</button>
+            </div>
+            <pre><code>window.__MAVITY__.list()                    <span class="cm">// List all 14 units &amp; status</span>
+window.__MAVITY__.disable('sidebar-tree')   <span class="cm">// Disable &amp; immediately restore native DOM</span>
+window.__MAVITY__.enable('sidebar-tree')    <span class="cm">// Re-enable unit</span>
+window.__MAVITY__.disableAll()              <span class="cm">// Restore vanilla Antigravity UI</span></code></pre>
+          </div>
+        </div>
+
+        <!-- Compact Architecture & Release Strip -->
+        <div class="arch-strip">
+          <div class="arch-col">
+            <span class="arch-label" data-i18n="arch.label">RUNTIME PIPELINE</span>
+            <div class="arch-chain">
+              <span>DevToolsActivePort</span>
+              <i>→</i>
+              <span>Idempotent Injector</span>
+              <i>→</i>
+              <span>14 Units</span>
+              <i>+</i>
+              <span>Local Bridge :37821</span>
+            </div>
+          </div>
+          <div class="arch-col">
+            <span class="arch-label" data-i18n="arch.relLabel">LATEST RELEASE</span>
+            <p class="arch-release" data-i18n="arch.relDesc">
+              <strong>v1.5.0</strong> — Windows WPF 桌面灵动岛、动态视频壁纸、随手记目标路由、iPhone 回家自动补推与生产级日志诊断中心。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       MINIMALIST EDITORIAL FOOTER & LICENSE
+  ========================================================== -->
+  <footer class="site-footer" id="license">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-license">
+          <p class="footer-eyebrow" data-i18n="license.kicker">LICENSE &amp; ATTRIBUTION</p>
+          <p class="footer-text" data-i18n="license.summary">
+            Mavity 采用自定义 <strong>个人非商业使用协议（禁止二次分发）</strong>：允许自然人免费下载、自用与本地修改；任何修改版本均须保留原作者 <strong>凯风 /
+              kaifeng</strong> 署名并注明基于 Mavity；未经书面授权禁止商用、变相牟利及二次打包分发。
+          </p>
+          <p class="footer-disclaimer" data-i18n="license.thirdParty">
+            独立第三方声明：Mavity 与 Google 或 Antigravity 官方无任何隶属、合作、赞助或背书关系。
+          </p>
+        </div>
+
+        <div class="footer-contact">
+          <p class="footer-eyebrow" data-i18n="license.contactKicker">COMMERCIAL LICENSING</p>
+          <div class="footer-author">凯风 / kaifeng (Skye-K)</div>
+          <a href="mailto:skye-k1808@outlook.com" class="footer-email">skye-k1808@outlook.com</a>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>Copyright © 2026 凯风 / kaifeng (Skye-K). All rights reserved.</span>
+        <a href="#top" data-i18n="footer.top">返回顶部 ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+
+</html>
