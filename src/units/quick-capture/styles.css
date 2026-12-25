@@ -160,6 +160,41 @@
   filter: brightness(1.06);
 }
 
+.mavity-qc-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#mavity-qc-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 2147483647;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground, #0a0a0c);
+  background: var(--mavity-surface-solid, var(--onyx-raised, var(--card, #ffffff)));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 32%, var(--border, rgba(10, 10, 12, 0.12)));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#mavity-qc-toast.mavity-show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+#mavity-qc-toast.mavity-ok {
+  color: #16a34a;
+  border-color: rgba(22, 163, 74, 0.35);
+}
+
 /* Custom Theme-Adaptive Target Conversation Dropdown (replaces raw OS <select>) */
 .mavity-qc-dd {
   position: relative;

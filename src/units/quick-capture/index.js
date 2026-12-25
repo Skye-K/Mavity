@@ -86,7 +86,7 @@ function clickSidebarConversation(targetId, targetTitle) {
     }
   }
   if (row) {
-    const clickable = row.querySelector('a, button') || row;
+    const clickable = row.querySelector('a[href*="/c/"]') || row.querySelector('a') || row;
     clickable.click();
     return true;
   }
@@ -98,11 +98,11 @@ function navigateToConversation(targetId, targetTitle) {
   if (cur.id && cur.id === targetId) {
     ensureChatViewVisible();
     return new Promise((resolve) => {
-      const deadline = Date.now() + 1800;
+      const deadline = Date.now() + 2000;
       const check = () => {
         ensureChatViewVisible();
         const box = document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"], [data-testid="agent-input-box"] textarea');
-        if (box) return setTimeout(() => resolve(true), 80);
+        if (box) return setTimeout(() => resolve(true), 180);
         if (Date.now() > deadline) return resolve(false);
         setTimeout(check, 100);
       };
@@ -110,13 +110,12 @@ function navigateToConversation(targetId, targetTitle) {
     });
   }
 
+  // Never use window.location.href hard reload in Antigravity Electron SPA (can cause blank white screen)
   const clicked = clickSidebarConversation(targetId, targetTitle);
-  if (!clicked && targetId && targetId !== '__current__') {
-    window.location.href = window.location.origin + '/c/' + targetId;
-  }
+  if (!clicked) return Promise.resolve(false);
 
   return new Promise((resolve) => {
-    const deadline = Date.now() + 3400;
+    const deadline = Date.now() + 3600;
     const check = () => {
       const nowConv = getActiveConvInfo();
       if (nowConv.id === targetId) {
@@ -124,7 +123,8 @@ function navigateToConversation(targetId, targetTitle) {
       }
       const box = document.querySelector('[data-testid="agent-input-box"] [contenteditable="true"], [data-testid="agent-input-box"] textarea');
       if (nowConv.id === targetId && box) {
-        setTimeout(() => resolve(true), 120);
+        // Wait 320ms so Lexical/React finishes hydrating the newly mounted composer before inserting text
+        setTimeout(() => resolve(true), 320);
         return;
       }
       if (Date.now() > deadline) {
@@ -134,7 +134,7 @@ function navigateToConversation(targetId, targetTitle) {
       }
       setTimeout(check, 120);
     };
-    setTimeout(check, 120);
+    setTimeout(check, 140);
   });
 }
 
@@ -146,7 +146,7 @@ function tomorrowDateStr() {
 
 /**
  * Insert text into Antigravity's active chat composer (`[data-testid="agent-input-box"]`).
- * Returns a Promise<boolean> that resolves after the send action has been dispatched.
+ * Returns a Promise<boolean> that resolves only after Antigravity's composer has flushed & settled.
  */
 function insertIntoChatComposer(text, autoSend) {
   const box = document.querySelector('[data-testid="agent-input-box"]');
@@ -171,8 +171,26 @@ function insertIntoChatComposer(text, autoSend) {
 
   if (!autoSend) return Promise.resolve(true);
 
+  const waitComposerSettled = () => new Promise((resolve) => {
+    const deadline = Date.now() + 2200;
+    const poll = () => {
+      const curBox = document.querySelector('[data-testid="agent-input-box"]');
+      const curEd = curBox && curBox.querySelector('[contenteditable="true"], textarea');
+      const curLen = curEd
+        ? ((curEd.tagName.toLowerCase() === 'textarea' ? curEd.value : curEd.textContent) || '').trim().length
+        : 0;
+      if (curLen === 0 || Date.now() > deadline) {
+        // Give React + Lexical a 650ms settle window before switching conversations
+        setTimeout(() => resolve(true), 650);
+        return;
+      }
+      setTimeout(poll, 100);
+    };
+    setTimeout(poll, 160);
+  });
+
   return new Promise((resolve) => {
-    const deadline = Date.now() + 1200;
+    const deadline = Date.now() + 1400;
     const trySend = () => {
       const sendBtn =
         box.querySelector('[data-testid="send-button"]:not([disabled])') ||
@@ -180,19 +198,19 @@ function insertIntoChatComposer(text, autoSend) {
         box.querySelector('button[type="submit"]:not([disabled])');
       if (sendBtn) {
         sendBtn.click();
-        setTimeout(() => resolve(true), 320);
+        waitComposerSettled().then(resolve);
         return;
       }
       if (Date.now() > deadline) {
         editable.dispatchEvent(
           new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
         );
-        setTimeout(() => resolve(true), 320);
+        waitComposerSettled().then(resolve);
         return;
       }
-      setTimeout(trySend, 60);
+      setTimeout(trySend, 70);
     };
-    setTimeout(trySend, 100);
+    setTimeout(trySend, 140);
   });
 }
 
@@ -202,10 +220,27 @@ function mount(ctx) {
   const cfg = Object.assign({}, DEFAULT_CONFIG, ctx.config || {});
   const t = ctx.createTranslator(MESSAGES);
   let isOpen = false;
+  let inFlight = false;
+  let toastTimer = null;
   let mode = cfg.defaultMode === 'direct' ? 'direct' : 'chat';
   let autoSend = true;
   let silentReturn = true;
   let targetConv = loadSavedTarget(cfg.targetStorageKey, cfg);
+
+  const toastEl = document.createElement('div');
+  toastEl.id = 'mavity-qc-toast';
+
+  function showToast(msg, isOk, durationMs) {
+    clearTimeout(toastTimer);
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('mavity-ok', Boolean(isOk));
+    toastEl.classList.add('mavity-show');
+    if (durationMs > 0) {
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('mavity-show');
+      }, durationMs);
+    }
+  }
 
   const backdrop = document.createElement('div');
   backdrop.id = 'mavity-capture-backdrop';
@@ -330,67 +365,51 @@ function mount(ctx) {
   }
 
   async function submit() {
+    if (inFlight) return;
     const title = titleEl.value.trim();
     if (!title) return;
 
     if (mode === 'chat') {
-      const prompt = t('buildPrompt', title);
-      const originConv = getActiveConvInfo();
-      const isCrossChat = Boolean(targetConv.id && targetConv.id !== '__current__' && originConv.id !== targetConv.id);
-      const shouldSilentReturn = isCrossChat && autoSend && silentReturn && Boolean(originConv.id);
+      inFlight = true;
+      saveBtn.disabled = true;
+      try {
+        const prompt = t('buildPrompt', title);
+        const originConv = getActiveConvInfo();
+        const isCrossChat = Boolean(targetConv.id && targetConv.id !== '__current__' && originConv.id !== targetConv.id);
+        const shouldSilentReturn = isCrossChat && autoSend && silentReturn && Boolean(originConv.id);
 
-      if (targetConv.id && targetConv.id !== '__current__') {
+        // Close modal BEFORE focusing Lexical so focus/selection never conflicts with the dialog
+        close();
         if (isCrossChat) {
-          // Persist pending payload in sessionStorage in case fallback navigation reloads the page
-          try {
-            sessionStorage.setItem(cfg.pendingStorageKey, JSON.stringify({
-              targetId: targetConv.id,
-              targetTitle: targetConv.title || '',
-              returnToId: shouldSilentReturn ? originConv.id : '',
-              returnToTitle: shouldSilentReturn ? originConv.title : '',
-              prompt,
-              autoSend,
-              ts: Date.now()
-            }));
-          } catch (_) {}
-          statusEl.textContent = t('switchingStatus');
-          statusEl.classList.remove('mavity-ok');
-          saveBtn.disabled = true;
+          showToast(t('switchingStatus'), false, 0);
+        }
+
+        if (targetConv.id && targetConv.id !== '__current__') {
           const reached = await navigateToConversation(targetConv.id, targetConv.title);
-          try { sessionStorage.removeItem(cfg.pendingStorageKey); } catch (_) {}
           // Hard safety guard: NEVER inject into a non-target conversation!
           if (!reached || getActiveConvInfo().id !== targetConv.id) {
-            saveBtn.disabled = false;
-            statusEl.textContent = t('switchFailedErr');
+            showToast(t('switchFailedErr'), false, 2800);
             return;
           }
         } else {
-          // Already on target chat, still make sure chat view isn't covered by a plugin panel ("Back to Chat")
-          const ready = await navigateToConversation(targetConv.id, targetConv.title);
-          if (!ready) {
-            statusEl.textContent = t('noComposerErr');
-            return;
-          }
+          ensureChatViewVisible();
         }
-      } else {
-        ensureChatViewVisible();
-      }
 
-      const ok = await insertIntoChatComposer(prompt, autoSend);
-      saveBtn.disabled = false;
-      if (!ok) {
-        statusEl.textContent = t('noComposerErr');
-        return;
-      }
+        const ok = await insertIntoChatComposer(prompt, autoSend);
+        if (!ok) {
+          showToast(t('noComposerErr'), false, 2600);
+          return;
+        }
 
-      if (shouldSilentReturn) {
-        // Immediately return user to their original conversation while target chat runs in background!
-        clickSidebarConversation(originConv.id, originConv.title);
-        statusEl.textContent = t('sentSilentOk', targetConv.title || targetConv.id.slice(0, 8));
-        statusEl.classList.add('mavity-ok');
-        setTimeout(close, 750);
-      } else {
-        close();
+        if (shouldSilentReturn) {
+          clickSidebarConversation(originConv.id, originConv.title);
+          showToast(t('sentSilentOk', targetConv.title || targetConv.id.slice(0, 8)), true, 2400);
+        } else {
+          toastEl.classList.remove('mavity-show');
+        }
+      } finally {
+        inFlight = false;
+        saveBtn.disabled = false;
       }
       return;
     }
@@ -487,6 +506,7 @@ function mount(ctx) {
 
   window.addEventListener('keydown', onKeyDown, true);
   document.body.appendChild(backdrop);
+  document.body.appendChild(toastEl);
 
   // Resume pending delivery if target-chat navigation triggered a full page reload
   try {
@@ -520,8 +540,10 @@ function mount(ctx) {
 
   instance = {
     cleanup() {
+      clearTimeout(toastTimer);
       window.removeEventListener('keydown', onKeyDown, true);
       backdrop.remove();
+      toastEl.remove();
       delete window.__MAVITY_CAPTURE__;
     }
   };
