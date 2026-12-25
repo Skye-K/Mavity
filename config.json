@@ -130,7 +130,7 @@
     },
     "sponsor": {
       "enabled": true,
-      "kofiUrl": "",
+      "kofiUrl": "https://ko-fi.com/skyekai",
       "afdianUrl": "",
       "wechatQr": "http://127.0.0.1:37821/api/assets/wechat-sponsor-qr.jpg",
       "supportersUrl": ""
