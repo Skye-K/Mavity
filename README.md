@@ -27,8 +27,6 @@ Mavity/
 ├── config.local.json           # 个人本地配置（自动 git-ignored，覆盖 config.json）
 ├── assets/                     # 内置静态资源（如微信赞赏码）
 ├── docs/                       # 官网落地页与使用指南（GitHub Pages）
-├── packages/
-│   └── sponsor-modal/          # 独立抽离的零依赖通用赞赏弹窗组件
 ├── src/
 │   ├── core/
 │   │   ├── cdp-client.js       # 自动发现 DevToolsActivePort 并精准连接 Antigravity 主窗口
@@ -81,7 +79,7 @@ npm run dev      # 开发热重载模式（监听源码与配置变更）
 - **`usage-dashboard`**：个人效率与对话统计看板，顶栏实时紧凑胶囊 + GitHub 风格 12 周热力图、7 天趋势图、项目活跃分布与 PNG 卡片导出。详情见 [src/units/usage-dashboard/README.md](src/units/usage-dashboard/README.md)。
 - **`privacy-blur`**：全局 `Alt+P` 一键隐私打码 / 录屏模式，瞬间模糊侧边栏项目名、私人对话标题、顶栏面包屑与文件路径，再按一次还原。详情见 [src/units/privacy-blur/README.md](src/units/privacy-blur/README.md)。
 - **`control-center`**：点击右下角 `Mavity` 胶囊唤起统一可视化控制中心，支持图形化开关全部单元、调整侧边栏与灵动岛设置、中英文切换，以及**实时健康诊断、可折叠日志预览与一键导出/复制日志**。详情见 [src/units/control-center/README.md](src/units/control-center/README.md)。
-- **`sponsor`**：内置赞赏与云端同行者鸣谢榜（支持分页、按金额/时间筛选、微信赞赏码灯箱与 Ko-fi 直达），并额外抽离为独立零依赖组件 [packages/sponsor-modal/](packages/sponsor-modal/)。
+- **`sponsor`**：内置赞赏与云端同行者鸣谢榜（支持分页、按金额/时间筛选、微信赞赏码灯箱与 Ko-fi 直达）。
 
 ## 控制台 API
 

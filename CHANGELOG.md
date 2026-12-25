@@ -5,7 +5,6 @@ All notable changes to **Mavity** are documented in this file.
 ## [1.7.0] - 2026-12-25
 ### Added
 - **Sponsor & Supporters Wall (`sponsor`, `local-bridge`)**: Added a theme-adaptive sponsor modal (`--mavity-surface-solid` solid theme surface over wallpapers) with Ko-fi link, bundled offline WeChat QR code (`/api/assets/wechat-sponsor-qr.jpg`) with zoom lightbox, cloud supporters JSON sync (`Skye-K/sponsors-data` via jsDelivr + GitHub raw fallback), amount/time/sort filters, and 8-item pagination. Enabled by default in `config.json` and overridable via git-ignored `config.local.json`.
-- **Standalone Reusable Component (`packages/sponsor-modal`)**: Extracted `SponsorModal` as a zero-dependency standalone component with `demo.html` and full documentation for reuse across external web/Electron/extension projects.
 - **Quick Capture Silent Background Delivery (`quick-capture`)**: Added a default-on **Silent (stay here)** mode that delivers reminders to the bound target conversation and immediately returns you to your active working chat while the target conversation runs in the background.
 - **Official Single-Page Website & GitHub Showcase (`docs/`, `.github/FUNDING.yml`, `README.md`)**: Added the GitHub Pages showcase site in `docs/` with feature screenshots, enabled GitHub Sponsor (`ko_fi: skyekai`), added `funding`/`homepage`/`repository` metadata to `package.json`, and refreshed `README.md`.
 
