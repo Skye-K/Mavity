@@ -4,7 +4,7 @@
 
 **A modular enhancement toolkit for Antigravity**
 
-[![Version](https://img.shields.io/badge/version-1.6.0-3d7a5a?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.7.0-3d7a5a?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-4c8bf5?style=flat-square)](package.json)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=flat-square)](#-快速开始)
 [![License](https://img.shields.io/badge/license-Personal%20Non--Commercial-d97706?style=flat-square)](LICENSE)

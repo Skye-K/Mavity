@@ -2,6 +2,19 @@
 
 All notable changes to **Mavity** are documented in this file.
 
+## [1.7.0] - 2026-12-25
+### Added
+- **Sponsor & Supporters Wall (`sponsor`, `local-bridge`)**: Added a theme-adaptive sponsor modal (`--mavity-surface-solid` solid theme surface over wallpapers) with Ko-fi link, bundled offline WeChat QR code (`/api/assets/wechat-sponsor-qr.jpg`) with zoom lightbox, cloud supporters JSON sync (`Skye-K/sponsors-data` via jsDelivr + GitHub raw fallback), amount/time/sort filters, and 8-item pagination. Enabled by default in `config.json` and overridable via git-ignored `config.local.json`.
+- **Standalone Reusable Component (`packages/sponsor-modal`)**: Extracted `SponsorModal` as a zero-dependency standalone component with `demo.html` and full documentation for reuse across external web/Electron/extension projects.
+- **Quick Capture Silent Background Delivery (`quick-capture`)**: Added a default-on **Silent (stay here)** mode that delivers reminders to the bound target conversation and immediately returns you to your active working chat while the target conversation runs in the background.
+- **Official Single-Page Website & GitHub Showcase (`docs/`, `.github/FUNDING.yml`, `README.md`)**: Added the GitHub Pages showcase site in `docs/` with feature screenshots, enabled GitHub Sponsor (`ko_fi: skyekai`), added `funding`/`homepage`/`repository` metadata to `package.json`, and refreshed `README.md`.
+
+### Fixed
+- **Desktop Dynamic Island Screenshot Suppression (`scripts/desktop-island.ps1`)**: Automatically detects standalone screenshot tools (Snipaste, Windows Snipping Tool, PixPin, ShareX, etc.) and fullscreen topmost screenshot overlays from WeChat, QQ, TIM, WXWork, DingTalk, and Feishu so the Desktop Island never pops up over screenshots taken inside Antigravity.
+- **Quick Capture Send Reliability (`quick-capture`)**: Fixed clicking the exact `[data-testid="send-button"]` instead of broad `aria-label*="Send"` (which could trigger third-party status bar pills) and automatically exits plugin overlay views (`Back to Chat`) before composing.
+- **CDP Target Selection (`core/cdp-client`)**: Prioritizes the genuine Antigravity desktop host window over local preview tabs that happen to contain "Antigravity" in their title.
+- **Reconnect Log Deduplication & Session-Scoped Diagnostics (`scripts/launch.js`, `control-center`)**: Silenced repetitive idle `ECONNREFUSED` / sleep-timeout reconnect logs and scoped Control Center health status to the current active session.
+
 ## [1.6.0] - 2026-12-25
 ### Added
 - **Production Logging & Diagnostics (`core`, `control-center`)**: Added rotating, redacted production logging (`src/core/logger.js`) with 1-click diagnostic export and a redesigned Diagnostics & Logs card in Control Center featuring live status and inline log preview.
