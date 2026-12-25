@@ -1,29 +1,46 @@
+<div align="center">
+
 # Mavity
 
-> **Mavity — A modular enhancement toolkit for Antigravity**
+**A modular enhancement toolkit for Antigravity**
 
-面向 Antigravity 桌面客户端（非 IDE 独立 Agent 界面）的纯显示层/交互层前端增强插件套件。通过 Chrome DevTools Protocol (CDP) 向主窗口非破坏式注入自定义 JS/CSS，不篡改本地数据与原生对话引用，采用 **Core + Units** 模块化架构，便于持续扩展。
+[![Version](https://img.shields.io/badge/version-1.6.0-3d7a5a?style=flat-square)](CHANGELOG.md)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-4c8bf5?style=flat-square)](package.json)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=flat-square)](#-快速开始)
+[![License](https://img.shields.io/badge/license-Personal%20Non--Commercial-d97706?style=flat-square)](LICENSE)
+[![Ko-fi](https://img.shields.io/badge/Sponsor-Ko--fi-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/skyekai)
+
+[官网与功能预览](https://skye-k.github.io/Mavity/) · [快速开始](#-快速开始) · [15 个内置单元](#-内置单元15-个模块化单元) · [更新日志](CHANGELOG.md) · [支持作者](#-支持作者)
+
+</div>
+
+---
+
+面向 **Antigravity 桌面客户端**（非 IDE 独立 Agent 界面）的纯显示层 / 交互层前端增强插件套件。通过 Chrome DevTools Protocol (CDP) 向主窗口非破坏式注入自定义 JS/CSS，**零篡改原生数据库与对话引用**，采用 **Core + Units** 模块化架构，支持零参数自动发现端口、切号重启无感重连与一键还原。
 
 ## 目录结构
 
 ```text
 Mavity/
 ├── package.json
-├── config.json                 # 全局配置（CDP 端口、启用单元、分组规则等）
+├── config.json                 # 全局默认配置（受 Git 管理）
+├── config.local.json           # 个人本地配置（自动 git-ignored，覆盖 config.json）
+├── assets/                     # 内置静态资源（如微信赞赏码）
+├── docs/                       # 官网落地页与使用指南（GitHub Pages）
+├── packages/
+│   └── sponsor-modal/          # 独立抽离的零依赖通用赞赏弹窗组件
 ├── src/
 │   ├── core/
-│   │   ├── cdp-client.js       # 自动连接 Antigravity 调试端口并匹配主窗口
-│   │   ├── injector.js         # 幂等注入运行时与样式，支持热重载与一键还原
-│   │   └── unit-loader.js      # 自动发现并加载 src/units/ 下的功能单元
-│   └── units/
-│       └── sidebar-tree/       # [Unit 01] 侧边栏 Projects 视图二级可折叠目录
-│           ├── index.js
-│           ├── selectors.js
-│           ├── styles.css
-│           └── README.md
+│   │   ├── cdp-client.js       # 自动发现 DevToolsActivePort 并精准连接 Antigravity 主窗口
+│   │   ├── injector.js         # 幂等注入运行时、统一图标/浮标容器与热重载
+│   │   ├── local-bridge.js     # 零依赖本地桥接服务（日历/壁纸流/浏览器缩放/日志）
+│   │   ├── logger.js           # 生产级日志系统（按日轮转、脱敏、全局异常捕获）
+│   │   └── unit-loader.js      # 自动发现并打包 src/units/ 下的功能单元
+│   └── units/                  # 15 个可独立启停的功能单元
 └── scripts/
-    ├── launch.js               # 启动与挂载入口（支持断线重连与 --watch 热更新）
-    └── inspect-dom.js          # 侧边栏 DOM 结构抓取辅助脚本
+    ├── launch.js               # 常驻启动与断线自愈重连入口
+    ├── desktop-island.ps1      # Windows 原生无边框置顶桌面灵动岛
+    └── install-autostart.ps1   # Windows 一键开机自启与桌面快捷方式安装
 ```
 
 ## 快速开始
@@ -31,44 +48,40 @@ Mavity/
 ### 方式一：普通用户一键无感使用（推荐，无需命令行）
 
 1. 首次使用双击 **`install-mavity.bat`**（Windows）：
-   - 自动在桌面创建带原生图标的 **`Antigravity (Mavity)`** 快捷方式（内置 `--remote-debugging-port=9222`）；
+   - 自动在桌面创建带原生图标的 **`Antigravity (Mavity)`** 快捷方式；
    - 自动注册后台静默守护进程，开机后无黑框静默常驻；
-   - 以后直接点桌面 **`Antigravity (Mavity)`** 图标，打开页面即自动生效，且不受 Antigravity 自动更新影响。
+   - 支持读取 `DevToolsActivePort` 零参数自动发现端口，切号重启或 Antigravity 更新后均自动重连；
    - 如需卸载，双击 **`uninstall-mavity.bat`** 即可一键清理。
-2. 也可以直接双击 **`start-mavity.vbs`**（Windows 静默无黑框启动）或 **`start-mavity.command`**（macOS 一键启动）。
+2. 也可以直接双击 **`start-mavity.vbs`**（Windows 静默启动）或 **`start-mavity.command`**（macOS 一键启动）。
 
 ### 方式二：开发者命令行启动
 
-1. 安装依赖：
-   ```powershell
-   npm install
-   ```
-2. 以调试端口启动 Antigravity 并挂载 Mavity：
-   ```powershell
-   Antigravity.exe --remote-debugging-port=9222 --remote-allow-origins=*
-   npm start        # 常驻运行（含自动重连 + 本地桥接服务）
-   npm run dev      # 开发热重载模式
-   ```
+```powershell
+npm install
+npm start        # 常驻运行（自动发现端口 + 断线重连 + 本地桥接服务）
+npm run dev      # 开发热重载模式（监听源码与配置变更）
+```
 
-> 个人配置（如监听的本地待办 Markdown、iCloud 凭据、自定义项目路径）请放在 `config.local.json`（参考 [config.local.example.json](config.local.example.json)），该文件已自动被 `.gitignore` 忽略。
-> 欢迎开发者参考 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [src/units/_template/](src/units/_template/) 贡献新功能单元！
+> 个人配置（如监听的本地待办 Markdown、iCloud 凭据、自定义项目路径、本地开关覆写）请放在 `config.local.json`（参考 [config.local.example.json](config.local.example.json)），该文件已自动被 `.gitignore` 忽略。  
+> 欢迎参考 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [src/units/_template/](src/units/_template/) 扩展自定义单元。
 
-## 内置单元
+## 内置单元（15 个模块化单元）
 
-- **`sidebar-tree`**：在侧边栏 `Projects` 视图中提供纯视觉层二级可折叠目录（支持 Project 级分隔符分组、对话级 `[分类名]` / `《书名》` 前缀分组、对话内 `@` 文件夹引用自动归类，以及文件夹置顶与排序配置），切回 `Idle` 视图自动还原。详情见 [src/units/sidebar-tree/README.md](src/units/sidebar-tree/README.md)。
-- **`theme-studio`**：提供一键切换配色主题与自定义壁纸（内置渐变壁纸、自动检测对话中生成的图片、CLI 命令行壁纸设置、本地图片上传、自定义 URL，以及面板不透明度、壁纸模糊度与护眼遮罩实时调节）。详情见 [src/units/theme-studio/README.md](src/units/theme-studio/README.md)。
+- **`dynamic-island`**：类 iPhone 灵动岛任务监控（支持页面内智能居中对齐、主岛 + 分离副气泡、多任务轮播、额度阻断红灯识别、IDE `ConversationService` 跨端接入，以及 **Windows 原生无边框桌面级悬浮岛** 切屏无缝接力、点击直达目标对话、微信/Snipaste 截图自动避让）。详情见 [src/units/dynamic-island/README.md](src/units/dynamic-island/README.md)。
+- **`theme-studio`**：配色主题与动态壁纸工作室（内置抹茶宣纸、樱雾浅粉、薰衣草奶霜、午夜紫罗兰、北欧极光、暗金黑曜、玄铁深蓝等主题，支持浅/深/自动模式切换、本地图片/MP4/WebM/GIF 动态壁纸上传、流光动态预设、对话生图一键设为壁纸，以及**内置浏览器视口精准镂空防遮挡**）。详情见 [src/units/theme-studio/README.md](src/units/theme-studio/README.md)。
+- **`browser-zoom`**：内置浏览器网页缩放增强，支持一键「自适应」随窗口宽度实时缩放，以及网页内 **`Ctrl + 滚轮` 鼠标指针锚定缩放**、`Ctrl + 0 / + / -` 快捷键与右上角实时比例浮标。详情见 [src/units/browser-zoom/README.md](src/units/browser-zoom/README.md)。
+- **`sidebar-tree`**：侧边栏 `Projects` 视图纯视觉层二级可折叠目录（支持分隔符分组、`[分类]` / `《书名》` 前缀分组、`@` 目录引用自动归类、智能过滤噪点目录，以及文件夹置顶与多种排序），切回 `Idle` 自动还原。详情见 [src/units/sidebar-tree/README.md](src/units/sidebar-tree/README.md)。
+- **`quick-capture`**：全局 `Alt+N` 随手记悬浮框，支持绑定专属提醒对话实现 **静默后台投递（发送后自动留在当前页，不打断上下文）**，也支持直接规范写入监听的待办 Markdown 并触发日历同步。详情见 [src/units/quick-capture/README.md](src/units/quick-capture/README.md)。
+- **`calendar-sync`**：自动扫描对话待办与时间提示，启动自动连接本地桥接服务，支持导出 Apple 日历 / 提醒事项 `.ics`、iPhone 局域网实时订阅、iCloud CalDAV 推送及**手机回到局域网自动检测补推**。详情见 [src/units/calendar-sync/README.md](src/units/calendar-sync/README.md)。
 - **`chat-outline`**：聊天区右侧悬浮可收起的长对话目录大纲，支持每轮提问快速滚动定位、高亮提示与单轮书签收藏。详情见 [src/units/chat-outline/README.md](src/units/chat-outline/README.md)。
-- **`chat-exporter`**：一键将当前对话导出为干净的 Markdown（`.md`）、复制到剪贴板，或离线渲染为高清分享长图（`.png`），自动跳过工具调用噪点。详情见 [src/units/chat-exporter/README.md](src/units/chat-exporter/README.md)。
-- **`reading-enhancer`**：对话区宽度滑块（专注 / 默认 / 宽屏 / 铺满）、自定义正文字体（内置霞鹜文楷、思源宋体、思源黑体、等宽及本地任意字体）与字号行距调节、长代码块自动折叠与工具日志精简。详情见 [src/units/reading-enhancer/README.md](src/units/reading-enhancer/README.md)。
-- **`calendar-sync`**：自动扫描当前对话中的待办与时间提示（或手动添加），支持一键导出 Apple 日历（`VEVENT`）/ 提醒事项（`VTODO`）`.ics` 文件，以及通过本地桥接服务提供 iPhone 实时日历订阅源与 iCloud CalDAV 定时/实时推送。详情见 [src/units/calendar-sync/README.md](src/units/calendar-sync/README.md)。
-- **`project-files`**：自动识别当前对话所属的本地项目文件夹，右下角一键展开抽屉浏览目录（新生成文件按修改时间置顶），点击即以 Antigravity 原生标签页打开，悬停支持系统程序打开与资源管理器定位。详情见 [src/units/project-files/README.md](src/units/project-files/README.md)。
-- **`command-palette`**：全局 `Ctrl+K`（macOS `Cmd+K`）极客命令面板，纯键盘模糊搜索并执行指令、切换对话、打开当前项目文件、切换主题或启停任意功能单元。详情见 [src/units/command-palette/README.md](src/units/command-palette/README.md)。
-- **`usage-dashboard`**：个人效率与对话统计看板，顶部标题栏集成实时紧凑胶囊，内置 GitHub 风格 12 周贡献热力图、近 7 天趋势柱图、项目活跃分布、专注时长与产出字数统计，支持一键导出 PNG 统计卡片。详情见 [src/units/usage-dashboard/README.md](src/units/usage-dashboard/README.md)。
-- **`quick-capture`**：全局 `Alt+N` 随手记悬浮框，回车直接按规范格式追加到监听的待办 Markdown 文件，并自动触发 iOS 日历同步。详情见 [src/units/quick-capture/README.md](src/units/quick-capture/README.md)。
-- **`privacy-blur`**：全局 `Alt+P` 一键隐私打码/录屏模式，瞬间模糊侧边栏项目名、私人对话标题、顶栏面包屑与文件路径，再按一次还原。详情见 [src/units/privacy-blur/README.md](src/units/privacy-blur/README.md)。
-- **`dynamic-island`**：类 iPhone 灵动岛的顶部居中实时任务监控胶囊（支持苹果主岛 + 分离副气泡、多任务轮播与点击互换、IDE `ConversationService` 跨端接入）。详情见 [src/units/dynamic-island/README.md](src/units/dynamic-island/README.md)。
-- **`browser-zoom`**：内置浏览器网页缩放条，打开内置浏览器标签时自动浮现，支持一键「自适应」完整展示宽屏网页或按 10% 步进自由缩放。详情见 [src/units/browser-zoom/README.md](src/units/browser-zoom/README.md)。
-- **`control-center`**：点击右下角 `Mavity` 胶囊即可唤起统一可视化控制中心，图形化开关各功能单元、实时调整侧边栏排序与切换语言。详情见 [src/units/control-center/README.md](src/units/control-center/README.md)。
+- **`chat-exporter`**：一键将当前对话导出为干净的 Markdown（`.md`）、复制到剪贴板，或离线渲染为高清分享长图（`.png`），自动过滤工具调用噪点。详情见 [src/units/chat-exporter/README.md](src/units/chat-exporter/README.md)。
+- **`reading-enhancer`**：对话区宽度滑块（专注 / 默认 / 宽屏 / 铺满）、自定义正文字体（霞鹜文楷、思源宋体、思源黑体、等宽及本地字体）与字号行距调节、长代码块自动折叠与工具日志精简。详情见 [src/units/reading-enhancer/README.md](src/units/reading-enhancer/README.md)。
+- **`project-files`**：自动定位当前对话所属本地项目目录，右下角一键展开抽屉浏览（新文件置顶）、原生标签页打开、系统默认程序打开与资源管理器定位。详情见 [src/units/project-files/README.md](src/units/project-files/README.md)。
+- **`command-palette`**：全局 `Ctrl+K`（macOS `Cmd+K`）极客命令面板，纯键盘模糊搜索并执行指令、切换对话、打开项目文件、切换主题或启停任意单元。详情见 [src/units/command-palette/README.md](src/units/command-palette/README.md)。
+- **`usage-dashboard`**：个人效率与对话统计看板，顶栏实时紧凑胶囊 + GitHub 风格 12 周热力图、7 天趋势图、项目活跃分布与 PNG 卡片导出。详情见 [src/units/usage-dashboard/README.md](src/units/usage-dashboard/README.md)。
+- **`privacy-blur`**：全局 `Alt+P` 一键隐私打码 / 录屏模式，瞬间模糊侧边栏项目名、私人对话标题、顶栏面包屑与文件路径，再按一次还原。详情见 [src/units/privacy-blur/README.md](src/units/privacy-blur/README.md)。
+- **`control-center`**：点击右下角 `Mavity` 胶囊唤起统一可视化控制中心，支持图形化开关全部单元、调整侧边栏与灵动岛设置、中英文切换，以及**实时健康诊断、可折叠日志预览与一键导出/复制日志**。详情见 [src/units/control-center/README.md](src/units/control-center/README.md)。
+- **`sponsor`**：内置赞赏与云端同行者鸣谢榜（支持分页、按金额/时间筛选、微信赞赏码灯箱与 Ko-fi 直达），并额外抽离为独立零依赖组件 [packages/sponsor-modal/](packages/sponsor-modal/)。
 
 ## 控制台 API
 
@@ -78,9 +91,25 @@ Mavity/
 window.__MAVITY__.list()                    // 查看所有单元及启用状态
 window.__MAVITY__.disable('sidebar-tree')   // 禁用指定单元并立即还原原生视图
 window.__MAVITY__.enable('sidebar-tree')    // 重新启用指定单元
-window.__MAVITY__.disableAll()              // 禁用全部单元
+window.__MAVITY__.logs()                    // 查看当前页面运行时日志
 window.__MAVITY__.debug(true)               // 开启调试日志
 ```
+
+## 支持作者
+
+Mavity 由个人在业余时间持续打磨与维护。如果这些小工具让你的日常工作流更顺手，欢迎随心投喂一点动力，助力后续新功能与长期迭代：
+
+<div align="center">
+
+[![Support me on Ko-fi](https://img.shields.io/badge/Tip%20on%20Ko--fi-skyekai-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/skyekai)
+
+<br />
+
+<img src="assets/wechat-sponsor-qr.jpg" alt="微信赞赏码 · 凯风" width="220" />
+
+<sub>微信扫码赞赏时可备注昵称与留言，作者确认后将录入云端「同行者鸣谢榜」</sub>
+
+</div>
 
 ## 许可协议与商业授权
 
