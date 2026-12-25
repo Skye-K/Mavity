@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const os = require('os');
+const crypto = require('crypto');
 const { spawn, exec } = require('child_process');
 const { fetchCdpTargets } = require('./cdp-client');
 const { logger, LOGS_DIR } = require('./logger');
@@ -35,6 +36,67 @@ const WATCHED_MD_FILE = path.join(DATA_DIR, 'watched-markdown.json');
 const PATH_MAP_FILE = path.join(DATA_DIR, 'project-paths.json');
 const LAN_CLIENTS_FILE = path.join(DATA_DIR, 'lan-clients.json');
 const WALLPAPER_META_FILE = path.join(DATA_DIR, 'custom-wallpaper.json');
+const CAL_SYNC_STATE_FILE = path.join(DATA_DIR, 'calendar-sync-state.json');
+
+function hashReminderItem(item) {
+  const payload = JSON.stringify([
+    String(item.title || ''),
+    String(item.dueAt || ''),
+    String(item.notes || ''),
+    String(item.sourceTitle || ''),
+    Boolean(item.done)
+  ]);
+  return crypto.createHash('sha1').update(payload).digest('hex').slice(0, 16);
+}
+
+function loadCalSyncState() {
+  const st = readJsonSafe(CAL_SYNC_STATE_FILE, null);
+  return {
+    items: (st && st.items && typeof st.items === 'object') ? st.items : {},
+    icloud: (st && st.icloud && typeof st.icloud === 'object') ? st.icloud : {}
+  };
+}
+
+/**
+ * Enrich reminder items with stable `_syncHash`, `sequence`, and `updatedAt`
+ * so unchanged items keep identical ICS fields and changed items increment SEQUENCE.
+ */
+function enrichItemsWithRevisions(items) {
+  const state = loadCalSyncState();
+  let dirty = false;
+  const nowIso = new Date().toISOString();
+
+  const enriched = (items || []).map((item) => {
+    const id = String(item.id || '');
+    const hash = hashReminderItem(item);
+    if (!id) return Object.assign({}, item, { _syncHash: hash, sequence: 0, updatedAt: nowIso });
+
+    const prev = state.items[id];
+    if (!prev) {
+      state.items[id] = { hash, sequence: 0, updatedAt: nowIso };
+      dirty = true;
+    } else if (prev.hash !== hash) {
+      state.items[id] = { hash, sequence: (prev.sequence || 0) + 1, updatedAt: nowIso };
+      dirty = true;
+    }
+    const rec = state.items[id];
+    return Object.assign({}, item, {
+      _syncHash: rec.hash,
+      sequence: rec.sequence || 0,
+      updatedAt: rec.updatedAt || nowIso
+    });
+  });
+
+  if (dirty) writeJsonSafe(CAL_SYNC_STATE_FILE, state);
+  return enriched;
+}
+
+function buildFeedEtag(items, mode, calName) {
+  const sig = [mode, calName || '']
+    .concat((items || []).map((i) => `${i.id || ''}:${i._syncHash || ''}:${i.sequence || 0}`))
+    .join('|');
+  return '"mavity-' + crypto.createHash('sha1').update(sig).digest('hex').slice(0, 20) + '"';
+}
 
 const VIDEO_MIMES = {
   '.mp4': 'video/mp4',
@@ -216,14 +278,22 @@ async function syncAllToICloud(syncCfg, items) {
   const ic = syncCfg.icloud;
   if (!ic || !ic.enabled || !ic.appleId || !ic.appPassword) return { skipped: true };
   try {
-    const res = await syncItemsToICloud(ic, items, syncCfg.calendarName);
+    const state = loadCalSyncState();
+    const enriched = enrichItemsWithRevisions(items);
+    const res = await syncItemsToICloud(ic, enriched, syncCfg.calendarName, state.icloud);
+    if (res && res.nextHashes) {
+      state.icloud = res.nextHashes;
+      writeJsonSafe(CAL_SYNC_STATE_FILE, state);
+    }
     if (res && res.discoveredEventUrl && !ic.calendarUrl) {
       ic.calendarUrl = res.discoveredEventUrl;
     }
     if (res && res.discoveredTodoUrl && !ic.remindersUrl) {
       ic.remindersUrl = res.discoveredTodoUrl;
     }
-    console.log(`[Mavity:icloud] Synced ${res.okCount} item(s) to iCloud (${res.errCount} failed).`);
+    console.log(
+      `[Mavity:icloud] Incremental sync: ${res.okCount} updated, ${res.skippedCount || 0} unchanged, ${res.deletedCount || 0} deleted (${res.errCount} failed).`
+    );
     return res;
   } catch (err) {
     console.warn(`[Mavity:icloud] Sync error: ${err.message}`);
@@ -1035,28 +1105,28 @@ function startLocalBridge(config = {}) {
         }));
       }
 
-      if (req.method === 'GET' && pathname === '/mavity.ics') {
+      if (req.method === 'GET' && (pathname === '/mavity.ics' || pathname === '/mavity-reminders.ics')) {
         recordClientSync(req);
         reloadWatchedMarkdown(false);
-        const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
+        const mode = pathname === '/mavity-reminders.ics' ? 'vtodo' : 'vevent';
+        const activeItems = enrichItemsWithRevisions(
+          getAllActiveAndDoneReminders().filter((i) => !i.done)
+        );
+        const etag = buildFeedEtag(activeItems, mode, syncCfg.calendarName);
+        const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+        if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === 'W/' + etag)) {
+          res.writeHead(304, {
+            'ETag': etag,
+            'Cache-Control': 'no-cache, must-revalidate'
+          });
+          return res.end();
+        }
         res.writeHead(200, {
           'Content-Type': 'text/calendar; charset=utf-8',
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
+          'ETag': etag,
+          'Cache-Control': 'no-cache, must-revalidate'
         });
-        return res.end(buildIcs(allItems, 'vevent', syncCfg.calendarName));
-      }
-
-      if (req.method === 'GET' && pathname === '/mavity-reminders.ics') {
-        recordClientSync(req);
-        reloadWatchedMarkdown(false);
-        const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
-        res.writeHead(200, {
-          'Content-Type': 'text/calendar; charset=utf-8',
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
-        });
-        return res.end(buildIcs(allItems, 'vtodo', syncCfg.calendarName));
+        return res.end(buildIcs(activeItems, mode, syncCfg.calendarName));
       }
 
       if (req.method === 'POST' && pathname === '/api/reminders') {

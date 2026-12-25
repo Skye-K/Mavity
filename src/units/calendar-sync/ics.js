@@ -55,12 +55,16 @@ function buildIcs(items, mode = 'vevent', calName = 'Mavity Reminders') {
     const uidBase = (item.id || String(Date.now())) + '@mavity.local';
     const summary = escapeIcsText(item.title || 'Reminder');
     const desc = escapeIcsText(item.notes || (item.sourceTitle ? 'From Antigravity: ' + item.sourceTitle : 'Created by Mavity'));
+    const stamp = item.updatedAt ? formatIcsDateUtc(item.updatedAt) : nowStamp;
+    const seq = Number.isInteger(item.sequence) && item.sequence >= 0 ? item.sequence : 0;
 
     if (mode === 'vevent' || mode === 'both') {
       lines.push(
         'BEGIN:VEVENT',
         'UID:ev-' + uidBase,
-        'DTSTAMP:' + nowStamp,
+        'SEQUENCE:' + seq,
+        'DTSTAMP:' + stamp,
+        'LAST-MODIFIED:' + stamp,
         'DTSTART:' + formatIcsDateUtc(start),
         'DTEND:' + formatIcsDateUtc(end),
         'SUMMARY:' + summary,
@@ -79,7 +83,9 @@ function buildIcs(items, mode = 'vevent', calName = 'Mavity Reminders') {
       lines.push(
         'BEGIN:VTODO',
         'UID:td-' + uidBase,
-        'DTSTAMP:' + nowStamp,
+        'SEQUENCE:' + seq,
+        'DTSTAMP:' + stamp,
+        'LAST-MODIFIED:' + stamp,
         'DUE:' + formatIcsDateUtc(start),
         'SUMMARY:' + summary,
         'DESCRIPTION:' + desc,
