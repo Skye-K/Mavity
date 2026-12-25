@@ -928,6 +928,22 @@ function startLocalBridge(config = {}) {
         return res.end(JSON.stringify({ ok: true, tasks: merged }));
       }
 
+      // --- Theme State Persistence (survives Antigravity random localhost port changes) ---
+      if (req.method === 'GET' && pathname === '/api/theme/state') {
+        const saved = readJsonSafe(path.join(DATA_DIR, 'theme-state.json'), null);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({ ok: true, state: saved }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/theme/state') {
+        const body = await readJsonBody(req);
+        if (body && typeof body === 'object') {
+          writeJsonSafe(path.join(DATA_DIR, 'theme-state.json'), body);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+
       // --- Third-Party Plugin Theme Sync Endpoint ---
       if (req.method === 'POST' && pathname === '/api/theme/sync') {
         const body = await readJsonBody(req);

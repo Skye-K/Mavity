@@ -407,9 +407,20 @@ function mount(ctx) {
   function resolveThemeColors() {
     try {
       const cs = window.getComputedStyle(document.documentElement);
-      const pick = (v, fb) => (cs.getPropertyValue(v) || '').trim() || fb;
+      const isUsable = (val) => {
+        const s = String(val || '').trim().toLowerCase();
+        return Boolean(s && s !== 'transparent' && s !== 'rgba(0, 0, 0, 0)' && s !== 'none');
+      };
+      const pick = (...vars) => {
+        const fb = vars.pop();
+        for (const v of vars) {
+          const val = (cs.getPropertyValue(v) || '').trim();
+          if (isUsable(val)) return val;
+        }
+        return fb;
+      };
       return {
-        bg: pick('--sidebar', pick('--background', '#f4f6f0')),
+        bg: pick('--mavity-surface-solid', '--sidebar', '--background', '#f4f6f0'),
         fg: pick('--foreground', '#18241c'),
         primary: pick('--primary', '#3e7a55'),
         muted: pick('--muted-foreground', '#6e7c72')
@@ -833,6 +844,7 @@ function mount(ctx) {
     collapse: () => { expanded = false; render(); },
     toggle: () => { expanded = !expanded; render(); },
     jump: (id, title) => jumpToConversation(id, title),
+    syncTheme: () => pushDesktopIslandState(),
     demo: runDemo
   };
 

@@ -45,11 +45,30 @@ function loadState(storageKey, cfg) {
   }
 }
 
-function saveState(storageKey, st) {
+function saveState(storageKey, st, bridgeUrl) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(st));
   } catch (err) {
     console.warn('[Mavity][theme-studio] Failed to save state to localStorage (image may be too large):', err);
+  }
+  if (bridgeUrl) {
+    try {
+      const compact = {
+        themeId: st.themeId,
+        colorMode: st.colorMode,
+        wallpaperId: st.wallpaperId,
+        customWallpaper: typeof st.customWallpaper === 'string' && !st.customWallpaper.startsWith('data:') ? st.customWallpaper : '',
+        customWallpaperType: st.customWallpaperType,
+        glassOpacity: st.glassOpacity,
+        blurPx: st.blurPx,
+        scrimOpacity: st.scrimOpacity
+      };
+      fetch(bridgeUrl + '/api/theme/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(compact)
+      }).catch(() => {});
+    } catch (_) {}
   }
 }
 
@@ -152,6 +171,8 @@ function mount(ctx) {
   const t = ctx.createTranslator(MESSAGES);
   let st = loadState(cfg.storageKey, cfg);
   let panelOpen = false;
+  let bridgeHydrated = false;
+  try { bridgeHydrated = Boolean(localStorage.getItem(cfg.storageKey)); } catch (_) {}
 
   // 1. Wallpaper layer
   let wpLayer = document.getElementById('mavity-wallpaper-layer');
@@ -380,6 +401,14 @@ function mount(ctx) {
     }
 
     syncBrowserHoleCutout();
+
+    // Immediately notify Desktop Dynamic Island so its accent & surface match the new theme
+    if (window.__MAVITY_ISLAND__ && typeof window.__MAVITY_ISLAND__.syncTheme === 'function') {
+      window.__MAVITY_ISLAND__.syncTheme();
+    }
+    if (cfg.bridgeUrl && bridgeHydrated) {
+      saveState(cfg.storageKey, st, cfg.bridgeUrl);
+    }
 
     // Sync active theme to cross-origin plugin:// iframes via local Mavity CDP bridge
     if (cfg.syncThirdPartyPlugins !== false && cfg.bridgeUrl) {
@@ -856,6 +885,23 @@ function mount(ctx) {
   document.body.appendChild(imgActionBtn);
 
   applyThemeAndWallpaper();
+
+  // If Antigravity restarted on a fresh random localhost port (empty localStorage),
+  // automatically restore the user's saved theme from local-bridge.
+  if (cfg.bridgeUrl && !bridgeHydrated) {
+    fetch(cfg.bridgeUrl + '/api/theme/state')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        bridgeHydrated = true;
+        if (data && data.ok && data.state && typeof data.state === 'object') {
+          st = Object.assign({}, st, data.state);
+          saveState(cfg.storageKey, st);
+          applyThemeAndWallpaper();
+          if (panelOpen) renderPanel();
+        }
+      })
+      .catch(() => { bridgeHydrated = true; });
+  }
 
   // Console helper API
   window.__MAVITY_THEME__ = {
