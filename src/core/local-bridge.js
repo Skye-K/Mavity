@@ -756,6 +756,184 @@ async function fillCredentialsOnEmbeddedBrowser(cdpConfig, entry, targetUrl = ''
   return { ok: filledTabs > 0, filledTabs };
 }
 
+async function startManualPickFillOnEmbeddedBrowser(cdpConfig, entry, locale = 'zh') {
+  const pages = await listEmbeddedBrowserTargets(cdpConfig);
+  if (pages.length === 0) return { ok: false, error: 'No embedded browser tab open' };
+
+  const pickHost = (u) => {
+    try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ''; }
+  };
+  const matchingPages = pages.filter((p) => vaultStore.domainMatches(entry.domain, pickHost(p.url)));
+  if (matchingPages.length === 0) {
+    return { ok: false, error: 'Current browser tab domain does not match ' + entry.domain };
+  }
+
+  const uJson = JSON.stringify(String(entry.username || ''));
+  const pJson = JSON.stringify(String(entry.password || ''));
+  const isZh = locale === 'zh';
+
+  const expr = `
+    (function startMavityManualVaultPicker() {
+      if (window.__MAVITY_VAULT_PICKER__ && typeof window.__MAVITY_VAULT_PICKER__.cancel === 'function') {
+        window.__MAVITY_VAULT_PICKER__.cancel();
+      }
+
+      const steps = [];
+      const userVal = ${uJson};
+      const passVal = ${pJson};
+      const isZh = ${JSON.stringify(isZh)};
+      if (userVal) steps.push({ key: 'user', val: userVal, label: isZh ? '账号输入框' : 'Username input' });
+      if (passVal) steps.push({ key: 'pass', val: passVal, label: isZh ? '密码输入框' : 'Password input' });
+      if (steps.length === 0) return 'empty';
+
+      let stepIdx = 0;
+      let hoveredEl = null;
+      let prevOutline = '';
+      let prevOutlineOffset = '';
+
+      function setNativeValue(el, val) {
+        if (el.isContentEditable) {
+          el.focus();
+          el.textContent = val;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
+        const proto = el.tagName === 'TEXTAREA'
+          ? window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype
+          : window.HTMLInputElement && window.HTMLInputElement.prototype;
+        const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+        if (desc && typeof desc.set === 'function') {
+          desc.set.call(el, val);
+        } else {
+          el.value = val;
+        }
+        el.dispatchEvent(new Event('focus', { bubbles: true }));
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      function clearHighlight() {
+        if (hoveredEl) {
+          try {
+            hoveredEl.style.outline = prevOutline;
+            hoveredEl.style.outlineOffset = prevOutlineOffset;
+          } catch (_) {}
+          hoveredEl = null;
+        }
+      }
+
+      const banner = document.createElement('div');
+      banner.id = 'mavity-vault-picker-banner';
+      banner.style.cssText =
+        'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;' +
+        'display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;' +
+        'background:rgba(20,24,22,0.92);color:#fff;font:500 12px/1.3 -apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,sans-serif;' +
+        'box-shadow:0 8px 28px rgba(0,0,0,0.3);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);';
+
+      const msgSpan = document.createElement('span');
+      const skipBtn = document.createElement('button');
+      skipBtn.type = 'button';
+      skipBtn.textContent = isZh ? '跳过此项' : 'Skip';
+      skipBtn.style.cssText = 'border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.1);color:#fff;border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer;';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = isZh ? '取消 (Esc)' : 'Cancel (Esc)';
+      cancelBtn.style.cssText = 'border:none;background:transparent;color:#cbd5e1;font-size:11px;cursor:pointer;';
+
+      banner.appendChild(msgSpan);
+      banner.appendChild(skipBtn);
+      banner.appendChild(cancelBtn);
+      (document.body || document.documentElement).appendChild(banner);
+
+      function updateBanner() {
+        const cur = steps[stepIdx];
+        if (!cur) return cleanup();
+        msgSpan.textContent = isZh
+          ? ('Mavity 手动填充 (' + (stepIdx + 1) + '/' + steps.length + ')：请点击页面上的「' + cur.label + '」')
+          : ('Mavity Pick (' + (stepIdx + 1) + '/' + steps.length + '): Click the ' + cur.label);
+        skipBtn.style.display = stepIdx < steps.length - 1 ? 'inline-block' : 'none';
+      }
+
+      function findEditableTarget(node) {
+        if (!node || banner.contains(node)) return null;
+        if (node.matches && node.matches('input, textarea, [contenteditable="true"]')) return node;
+        return node.closest ? node.closest('input, textarea, [contenteditable="true"]') : null;
+      }
+
+      function onMouseOver(ev) {
+        const target = findEditableTarget(ev.target);
+        if (target === hoveredEl) return;
+        clearHighlight();
+        if (target) {
+          hoveredEl = target;
+          prevOutline = target.style.outline;
+          prevOutlineOffset = target.style.outlineOffset;
+          target.style.outline = '2px solid #22c55e';
+          target.style.outlineOffset = '2px';
+        }
+      }
+
+      function onClick(ev) {
+        if (banner.contains(ev.target)) return;
+        const target = findEditableTarget(ev.target);
+        if (!target) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const cur = steps[stepIdx];
+        if (cur) {
+          clearHighlight();
+          target.focus();
+          setNativeValue(target, cur.val);
+        }
+        stepIdx++;
+        if (stepIdx >= steps.length) {
+          cleanup();
+        } else {
+          updateBanner();
+        }
+      }
+
+      function onKeyDown(ev) {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          cleanup();
+        }
+      }
+
+      function cleanup() {
+        clearHighlight();
+        document.removeEventListener('mouseover', onMouseOver, true);
+        document.removeEventListener('click', onClick, true);
+        window.removeEventListener('keydown', onKeyDown, true);
+        banner.remove();
+        delete window.__MAVITY_VAULT_PICKER__;
+      }
+
+      skipBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        stepIdx++;
+        if (stepIdx >= steps.length) cleanup();
+        else updateBanner();
+      });
+      cancelBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        cleanup();
+      });
+
+      document.addEventListener('mouseover', onMouseOver, true);
+      document.addEventListener('click', onClick, true);
+      window.addEventListener('keydown', onKeyDown, true);
+      window.__MAVITY_VAULT_PICKER__ = { cancel: cleanup };
+      updateBanner();
+      return 'started';
+    })();
+  `;
+
+  const ok = await evalOnTargetWs(matchingPages[0].webSocketDebuggerUrl, expr);
+  return { ok };
+}
+
 function startLocalBridge(config = {}) {
   const syncCfg = Object.assign(
     { port: 37821, calendarName: 'Mavity Reminders', syncIntervalMinutes: 15, icloud: { enabled: false } },
@@ -1101,6 +1279,18 @@ function startLocalBridge(config = {}) {
           return res.end(JSON.stringify({ ok: false, error: 'Credential not found' }));
         }
         const result = await fillCredentialsOnEmbeddedBrowser(config.cdp, secret, body.targetUrl || '');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(result));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/pick-fill') {
+        const body = await readJsonBody(req);
+        const secret = vaultStore.getSecretById(String(body.id || ''));
+        if (!secret) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Credential not found' }));
+        }
+        const result = await startManualPickFillOnEmbeddedBrowser(config.cdp, secret, body.locale || 'zh');
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify(result));
       }

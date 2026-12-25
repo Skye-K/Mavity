@@ -74,6 +74,7 @@ function mount(ctx) {
           '</div>' +
           '<div class="mavity-bv-item-actions">' +
             '<button type="button" class="mavity-bv-fill-btn" data-bv-fill="' + escapeHtml(e.id) + '">' + t('fillBtn') + '</button>' +
+            '<button type="button" class="mavity-bv-pick-btn" data-bv-pick="' + escapeHtml(e.id) + '">' + t('pickBtn') + '</button>' +
           '</div>' +
         '</div>'
       ).join('') + '</div>';
@@ -89,7 +90,8 @@ function mount(ctx) {
             '</div>' +
             '<div class="mavity-bv-item-actions">' +
               (e.matchesCurrent
-                ? '<button type="button" class="mavity-bv-fill-btn" data-bv-fill="' + escapeHtml(e.id) + '">' + t('fillBtn') + '</button>'
+                ? '<button type="button" class="mavity-bv-fill-btn" data-bv-fill="' + escapeHtml(e.id) + '">' + t('fillBtn') + '</button>' +
+                  '<button type="button" class="mavity-bv-pick-btn" data-bv-pick="' + escapeHtml(e.id) + '">' + t('pickBtn') + '</button>'
                 : '') +
               '<button type="button" class="mavity-bv-del-btn" data-bv-del="' + escapeHtml(e.id) + '" title="' + t('deleteTitle') + '">' + ctx.icon('trash', { size: 13 }) + '</button>' +
             '</div>' +
@@ -203,6 +205,26 @@ function mount(ctx) {
           setTimeout(() => {
             if (fillBtn.isConnected) fillBtn.textContent = orig;
           }, 1200);
+        } else {
+          statusMsg = (data && data.error) || t('fillFail');
+          renderPanel();
+        }
+      } catch (_) {}
+      return;
+    }
+
+    const pickBtn = ev.target.closest('[data-bv-pick]');
+    if (pickBtn) {
+      const id = pickBtn.getAttribute('data-bv-pick');
+      try {
+        const res = await fetch(cfg.bridgeUrl + '/api/vault/pick-fill', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, locale: ctx.locale || 'zh' })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          setOpen(false);
         } else {
           statusMsg = (data && data.error) || t('fillFail');
           renderPanel();

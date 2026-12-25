@@ -130,7 +130,7 @@
       "defaultZoom": "auto"
     },
     "browser-vault": {
-      "enabled": true,
+      "enabled": false,
       "bridgeUrl": "http://127.0.0.1:37821"
     },
     "sponsor": {

@@ -136,6 +136,7 @@ function mount(ctx) {
     const units = mavity.list().filter((u) => u.name !== 'control-center' && u.name !== 'sponsor');
     const sponsorCfg = mavity.getUnitConfig('sponsor') || {};
     const sponsorVisible = sponsorCfg.enabled !== false && Boolean(window.__MAVITY_SPONSOR__);
+    const vaultVisible = Boolean(window.__MAVITY_VAULT__);
     const unitRowsHtml = units.map((u) => {
       const labelKey = 'unit.' + u.name;
       const descKey = 'unit.' + u.name + '.desc';
@@ -196,7 +197,9 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-quick-btn" data-quick="calendar">' + ctx.icon('calendar', { size: 15 }) + '<span>' + t('openCalendar') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="files">' + ctx.icon('folder-open', { size: 15 }) + '<span>' + t('openFiles') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="stats">' + ctx.icon('bar-chart', { size: 15 }) + '<span>' + t('openStats') + '</span></button>' +
-          '<button type="button" class="mavity-cc-quick-btn" data-quick="vault">' + ctx.icon('key', { size: 15 }) + '<span>' + t('openVault') + '</span></button>' +
+          (vaultVisible
+            ? '<button type="button" class="mavity-cc-quick-btn" data-quick="vault">' + ctx.icon('key', { size: 15 }) + '<span>' + t('openVault') + '</span></button>'
+            : '') +
           (sponsorVisible
             ? '<button type="button" class="mavity-cc-quick-btn" data-quick="sponsor"><span style="color:#ef4444;display:inline-flex">' + ctx.icon('heart', { size: 15 }) + '</span><span>' + t('openSponsor') + '</span></button>'
             : '') +
