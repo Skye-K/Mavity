@@ -2,6 +2,16 @@
 
 All notable changes to **Mavity** are documented in this file.
 
+## [1.6.0] - 2026-12-25
+### Added
+- **Production Logging & Diagnostics (`core`, `control-center`)**: Added rotating, redacted production logging (`src/core/logger.js`) with 1-click diagnostic export and a redesigned Diagnostics & Logs card in Control Center featuring live status and inline log preview.
+- **Interactive Embedded Browser Zoom (`browser-zoom`)**: Added pointer-anchored `Ctrl+Wheel` and `Ctrl+0`/`+`/`-` viewport zooming inside Antigravity's embedded browser.
+
+### Fixed
+- **Wallpaper Layer Cutout (`theme-studio`)**: Cut out the embedded browser `WebContentsView` region from the wallpaper layer so wallpapers no longer obscure embedded browser panes.
+- **Floating Pill Dock (`core`, `ui`)**: Unified bottom-right floating pills (`browser-zoom`, `project-files`, `theme-studio`) into a flex dock to prevent overlap across locales.
+- **Control Center Quick Actions (`control-center`)**: Stopped click propagation on quick actions so newly opened panels stay open.
+
 ## [1.5.0] - 2026-12-24
 ### Added
 - **Desktop Dynamic Island (`scripts/desktop-island.ps1`)**: Frameless Windows WPF top-center overlay on the primary monitor with WWDC 2023 visual & 60fps spring-damping parity, seamless foreground/background hand-off choreography, Win32 occlusion anti-double-island detection, click-outside collapse, and 1-click jump directly into the clicked task conversation.
