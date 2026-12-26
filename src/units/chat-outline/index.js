@@ -132,6 +132,7 @@ function mount(ctx) {
   let filterBookmarks = false;
   let cachedTurns = [];
   let transcriptCache = { convId: '', turns: null, fetchedAt: 0 };
+  let lastRenderSig = '';
   let debounceTimer = null;
 
   const fab = document.createElement('button');
@@ -225,12 +226,30 @@ function mount(ctx) {
     return merged;
   }
 
-  function renderPanel() {
+  function renderPanel(force) {
     cachedTurns = resolveMergedTurns();
     const bmSet = getConvBookmarkSet();
     const visible = filterBookmarks
       ? cachedTurns.filter((item) => bmSet.has(item.key))
       : cachedTurns;
+
+    // Skip DOM rebuild when content hasn't changed (prevents scroll snapping back to top!)
+    const sig = [
+      getConvId(),
+      filterBookmarks ? 'bm' : 'all',
+      visible.length,
+      visible.length > 0 ? visible[0].key : '',
+      visible.length > 0 ? visible[visible.length - 1].key : '',
+      Array.from(bmSet).sort().join(',')
+    ].join('|');
+    if (!force && sig === lastRenderSig && panel.querySelector('.mavity-ol-list')) {
+      return;
+    }
+    lastRenderSig = sig;
+
+    const prevList = panel.querySelector('.mavity-ol-list');
+    const prevScrollTop = prevList ? prevList.scrollTop : 0;
+    const hadBackBtn = Boolean(panel.querySelector('.mavity-back-to-cc'));
 
     const listHtml = visible.length > 0
       ? visible.map((item) => {
@@ -260,6 +279,14 @@ function mount(ctx) {
         '<span class="mavity-ol-count">' + t('turnCount', cachedTurns.length) + '</span>' +
       '</div>' +
       '<div class="mavity-ol-list">' + listHtml + '</div>';
+
+    const nextList = panel.querySelector('.mavity-ol-list');
+    if (nextList && prevScrollTop > 0) {
+      nextList.scrollTop = prevScrollTop;
+    }
+    if (hadBackBtn && window.__MAVITY__ && typeof window.__MAVITY__.attachBackToControlCenter === 'function') {
+      window.__MAVITY__.attachBackToControlCenter('outline');
+    }
   }
 
   function setOpen(open) {
@@ -267,7 +294,7 @@ function mount(ctx) {
     panel.classList.toggle('mavity-panel-open', panelOpen);
     fab.classList.toggle('mavity-open', panelOpen);
     if (panelOpen) {
-      renderPanel();
+      renderPanel(true);
       fetchFullTranscript(true);
     }
   }
@@ -308,12 +335,19 @@ function mount(ctx) {
     }
   });
 
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver((mutations) => {
     if (!panelOpen) return;
+    // Ignore mutations originating from Mavity's own floating UI (dock, island, panels)
+    const hasRelevant = mutations.some((m) => {
+      const t = m.target;
+      if (!t || !t.closest) return true;
+      return !t.closest('#mavity-outline-panel, #mavity-bottom-dock, #mavity-island-dock, #mavity-quota-panel, #mavity-context-panel, #mavity-guard-panel');
+    });
+    if (!hasRelevant) return;
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       fetchFullTranscript(false);
-      renderPanel();
+      renderPanel(false);
     }, 350);
   });
   observer.observe(document.body, { childList: true, subtree: true });
