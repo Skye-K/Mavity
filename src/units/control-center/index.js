@@ -15,6 +15,7 @@ function mount(ctx) {
   let panelOpen = false;
   let diagExpanded = false;
   let cachedDiag = { online: false, header: '', lines: [] };
+  let cachedUpd = { loading: false, ok: false, hasUpdate: false, latestVersion: '', releaseUrl: '', error: '', applying: false, doneMsg: '' };
 
   const BRIDGE_URL = 'http://127.0.0.1:37821';
 
@@ -100,6 +101,83 @@ function mount(ctx) {
     }
   }
 
+  function updateUpdUI() {
+    const dot = panel.querySelector('.mavity-cc-upd-dot');
+    const text = panel.querySelector('.mavity-cc-upd-text');
+    const actions = panel.querySelector('.mavity-cc-upd-actions');
+    if (!dot || !text || !actions) return;
+
+    const curVer = (window.__MAVITY__ && window.__MAVITY__.version) || '';
+    dot.classList.remove('mavity-ok', 'mavity-warn');
+
+    if (cachedUpd.applying) {
+      dot.classList.add('mavity-warn');
+      text.textContent = t('updApplying');
+    } else if (cachedUpd.doneMsg) {
+      dot.classList.add('mavity-ok');
+      text.textContent = cachedUpd.doneMsg;
+    } else if (cachedUpd.loading) {
+      text.textContent = t('updChecking');
+    } else if (!cachedUpd.ok) {
+      text.textContent = cachedUpd.error || t('updOffline');
+    } else if (cachedUpd.hasUpdate) {
+      dot.classList.add('mavity-warn');
+      text.textContent = t('updAvailable', cachedUpd.latestVersion);
+    } else {
+      dot.classList.add('mavity-ok');
+      text.textContent = t('updLatest', cachedUpd.currentVersion || curVer);
+    }
+
+    let btnsHtml = '';
+    if (cachedUpd.hasUpdate && !cachedUpd.doneMsg) {
+      btnsHtml +=
+        '<button type="button" class="mavity-cc-diag-btn mavity-cc-upd-primary" data-action="apply-update"' + (cachedUpd.applying ? ' disabled' : '') + '>' +
+          ctx.icon('download', { size: 13 }) + '<span>' + (cachedUpd.applying ? t('updApplying') : t('updApplyBtn')) + '</span>' +
+        '</button>';
+      if (cachedUpd.releaseUrl) {
+        btnsHtml +=
+          '<a class="mavity-cc-diag-btn mavity-cc-upd-link" href="' + escapeHtml(cachedUpd.releaseUrl) + '" target="_blank" rel="noopener noreferrer">' +
+            ctx.icon('external-link', { size: 12 }) + '<span>' + t('updNotesBtn') + '</span>' +
+          '</a>';
+      }
+    } else {
+      btnsHtml =
+        '<button type="button" class="mavity-cc-diag-btn" data-action="check-update"' + (cachedUpd.loading ? ' disabled' : '') + '>' +
+          ctx.icon('refresh', { size: 12 }) + '<span>' + t('updCheckBtn') + '</span>' +
+        '</button>';
+    }
+    actions.innerHTML = btnsHtml;
+  }
+
+  function refreshUpdateStatus(force) {
+    if (!window.__MAVITY__ || !window.__MAVITY__.config || window.__MAVITY__.config.autoUpdate === false) return;
+    cachedUpd.loading = true;
+    cachedUpd.error = '';
+    if (panelOpen) updateUpdUI();
+    fetch(BRIDGE_URL + '/api/update/check' + (force ? '?force=1' : ''), { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        cachedUpd.loading = false;
+        if (data && data.ok && !data.disabled) {
+          cachedUpd.ok = true;
+          cachedUpd.currentVersion = data.currentVersion || '';
+          cachedUpd.latestVersion = data.latestVersion || '';
+          cachedUpd.hasUpdate = Boolean(data.hasUpdate);
+          cachedUpd.releaseUrl = data.releaseUrl || '';
+          cachedUpd.error = '';
+        } else {
+          cachedUpd.ok = false;
+          cachedUpd.error = (data && data.error) || '';
+        }
+        if (panelOpen) updateUpdUI();
+      })
+      .catch(() => {
+        cachedUpd.loading = false;
+        cachedUpd.ok = false;
+        if (panelOpen) updateUpdUI();
+      });
+  }
+
   function refreshDiagnostics() {
     fetch(BRIDGE_URL + '/api/logs/recent?lines=120')
       .then((r) => (r.ok ? r.json() : null))
@@ -137,6 +215,7 @@ function mount(ctx) {
     const sponsorCfg = mavity.getUnitConfig('sponsor') || {};
     const sponsorVisible = sponsorCfg.enabled !== false && Boolean(window.__MAVITY_SPONSOR__);
     const vaultVisible = Boolean(window.__MAVITY_VAULT__);
+    const autoUpdateVisible = Boolean(mavity.config && mavity.config.autoUpdate !== false);
     const unitRowsHtml = units.map((u) => {
       const labelKey = 'unit.' + u.name;
       const descKey = 'unit.' + u.name + '.desc';
@@ -274,6 +353,20 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-seg-btn' + (locSetting === 'zh' ? ' mavity-active' : '') + '" data-locale="zh">' + t('langZh') + '</button>' +
         '</div>' +
       '</div>' +
+      (autoUpdateVisible
+        ? '<div class="mavity-cc-section">' +
+            '<div class="mavity-cc-label">' + t('updSection') + '</div>' +
+            '<div class="mavity-cc-diag-card">' +
+              '<div class="mavity-cc-diag-header">' +
+                '<div class="mavity-cc-diag-status">' +
+                  '<span class="mavity-cc-diag-dot mavity-cc-upd-dot"></span>' +
+                  '<span class="mavity-cc-diag-status-text mavity-cc-upd-text">' + t('updChecking') + '</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="mavity-cc-upd-actions"></div>' +
+            '</div>' +
+          '</div>'
+        : '') +
       '<div class="mavity-cc-section">' +
         '<div class="mavity-cc-label">' + t('diagSection') + '</div>' +
         '<div class="mavity-cc-diag-card">' +
@@ -310,7 +403,9 @@ function mount(ctx) {
     if (panelOpen) {
       renderPanel();
       updateDiagUI();
+      updateUpdUI();
       refreshDiagnostics();
+      refreshUpdateStatus(false);
     }
   }
 
@@ -349,6 +444,39 @@ function mount(ctx) {
       setOpen(false);
       if (!window.__MAVITY_ISLAND__) window.__MAVITY__.enable('dynamic-island');
       if (window.__MAVITY_ISLAND__) window.__MAVITY_ISLAND__.demo();
+      return;
+    }
+
+    const checkUpdBtn = ev.target.closest('[data-action="check-update"]');
+    if (checkUpdBtn) {
+      refreshUpdateStatus(true);
+      return;
+    }
+
+    const applyUpdBtn = ev.target.closest('[data-action="apply-update"]');
+    if (applyUpdBtn) {
+      if (cachedUpd.applying) return;
+      cachedUpd.applying = true;
+      cachedUpd.error = '';
+      updateUpdUI();
+      fetch(BRIDGE_URL + '/api/update/apply', { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+          cachedUpd.applying = false;
+          if (data && data.ok) {
+            cachedUpd.hasUpdate = false;
+            cachedUpd.doneMsg = t('updDone', data.afterVersion || cachedUpd.latestVersion);
+          } else {
+            cachedUpd.ok = false;
+            cachedUpd.error = (data && data.error) || 'Update failed';
+          }
+          if (panelOpen) updateUpdUI();
+        })
+        .catch(() => {
+          cachedUpd.applying = false;
+          cachedUpd.ok = false;
+          if (panelOpen) updateUpdUI();
+        });
       return;
     }
 

@@ -84,6 +84,16 @@ const MESSAGES = {
     diagCopied: 'Copied',
     diagOpenDir: 'Folder',
     diagOpened: 'Opened',
+    updSection: 'Software Update',
+    updChecking: 'Checking for updates…',
+    updLatest: (v) => 'Up to date (v' + v + ')',
+    updAvailable: (v) => 'New version v' + v + ' available',
+    updOffline: 'Unable to reach GitHub right now',
+    updCheckBtn: 'Check',
+    updApplyBtn: 'Update Now',
+    updApplying: 'Updating…',
+    updDone: (v) => 'Updated to v' + v + ' · Reloading…',
+    updNotesBtn: 'Release Notes',
     footerVersion: (v) => 'Mavity v' + v
   },
   zh: {
@@ -169,6 +179,16 @@ const MESSAGES = {
     diagCopied: '已复制',
     diagOpenDir: '日志目录',
     diagOpened: '已打开',
+    updSection: '软件更新',
+    updChecking: '正在检查更新…',
+    updLatest: (v) => '已是最新版本 (v' + v + ')',
+    updAvailable: (v) => '发现新版本 v' + v,
+    updOffline: '暂时无法连接更新源',
+    updCheckBtn: '检查更新',
+    updApplyBtn: '一键升级',
+    updApplying: '正在升级…',
+    updDone: (v) => '已升级至 v' + v + ' · 正在重载…',
+    updNotesBtn: '更新日志',
     footerVersion: (v) => 'Mavity v' + v
   }
 };

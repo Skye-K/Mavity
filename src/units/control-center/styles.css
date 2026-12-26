@@ -491,6 +491,30 @@
   color: #16a34a;
 }
 
+.mavity-cc-upd-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mavity-cc-upd-actions .mavity-cc-diag-btn {
+  flex: 1;
+}
+
+.mavity-cc-upd-primary {
+  background: var(--primary, #2f75c3) !important;
+  border-color: var(--primary, #2f75c3) !important;
+  color: var(--primary-foreground, #ffffff) !important;
+}
+
+.mavity-cc-upd-primary:hover {
+  filter: brightness(1.06);
+}
+
+.mavity-cc-upd-link {
+  text-decoration: none;
+}
+
 .mavity-cc-footer {
   display: flex;
   flex-direction: column;

@@ -24,6 +24,7 @@ const { fetchCdpTargets } = require('./cdp-client');
 const { logger, LOGS_DIR } = require('./logger');
 const { syncItemsToICloud, discoverICloudCalendars } = require('./icloud-caldav');
 const vaultStore = require('./vault-store');
+const updater = require('./updater');
 const { buildIcs } = require('../units/calendar-sync/ics');
 const { parseMarkdownReminders } = require('../units/calendar-sync/markdown-parser');
 
@@ -1109,6 +1110,41 @@ function startLocalBridge(config = {}) {
     const pathname = parsedUrl.pathname;
 
     try {
+      // --- Official Release Auto-Update Endpoints ---
+      if (req.method === 'GET' && pathname === '/api/update/check') {
+        const enabled = config.runtime?.autoUpdate !== false;
+        if (!enabled) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: true, disabled: true, currentVersion: updater.getLocalVersion(), hasUpdate: false }));
+        }
+        const force = parsedUrl.searchParams.get('force') === '1';
+        const info = await updater.checkForUpdates(force);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify(info));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/update/apply') {
+        const enabled = config.runtime?.autoUpdate !== false;
+        if (!enabled) {
+          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Updater disabled in local config' }));
+        }
+        const result = await updater.applyUpdate();
+        if (result && result.ok) {
+          // Trigger fresh re-injection with the newly updated code
+          try {
+            spawn(process.execPath, [path.join(ROOT_DIR, 'scripts', 'launch.js'), '--once'], {
+              cwd: ROOT_DIR,
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true
+            }).unref();
+          } catch (_) {}
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(result));
+      }
+
       // --- Built-in Static Assets Endpoint (e.g. sponsor QR images in assets/) ---
       if (req.method === 'GET' && pathname.startsWith('/api/assets/')) {
         const relName = path.basename(decodeURIComponent(pathname.slice('/api/assets/'.length)));

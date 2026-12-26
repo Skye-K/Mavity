@@ -25,6 +25,7 @@ class Injector {
     const runtimeConfig = JSON.stringify({
       locale: this.config.runtime?.locale || 'auto',
       showBadge: this.config.runtime?.showBadge !== false,
+      autoUpdate: this.config.runtime?.autoUpdate !== false,
       debug: Boolean(this.config.runtime?.debug)
     });
     const iconPathsJson = JSON.stringify(ICON_PATHS);

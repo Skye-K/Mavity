@@ -9,6 +9,7 @@
   "runtime": {
     "locale": "auto",
     "showBadge": true,
+    "autoUpdate": true,
     "debug": false,
     "watchFiles": false
   },
