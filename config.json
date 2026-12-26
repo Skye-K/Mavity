@@ -69,6 +69,7 @@
       "enableProjectGrouping": true,
       "enableConversationGrouping": true,
       "enableMentionGrouping": true,
+      "enablePinnedProjectGrouping": true,
       "minExplicitGroupSize": 1,
       "minSeparatorGroupSize": 2,
       "folderPosition": "top",

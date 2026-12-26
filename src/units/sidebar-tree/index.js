@@ -23,6 +23,7 @@ const DEFAULT_CONFIG = {
   enableProjectGrouping: true,
   enableConversationGrouping: true,
   enableMentionGrouping: true,
+  enablePinnedProjectGrouping: true,
   minExplicitGroupSize: 1,
   minMentionGroupSize: 2,
   minProjectConvsForAutoSubfolders: 3,
@@ -556,6 +557,148 @@ function mount(ctx) {
     return false;
   }
 
+  let cachedReduxStore = null;
+
+  function normalizeFsUri(uri) {
+    if (!uri) return '';
+    let s = String(uri).trim();
+    try { s = decodeURIComponent(s); } catch (_) {}
+    return s.replace(/\\/g, '/').replace(/^file:\/\/\//i, '').replace(/\/+$/, '').toLowerCase();
+  }
+
+  function findReduxStore() {
+    if (cachedReduxStore && typeof cachedReduxStore.getState === 'function') {
+      return cachedReduxStore;
+    }
+    const anchor =
+      document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id]') ||
+      document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (!anchor) return null;
+    const fk = Object.keys(anchor).find((k) => k.startsWith('__reactFiber$'));
+    if (!fk) return null;
+    let cur = anchor[fk];
+    for (let d = 0; d < 25 && cur; d++, cur = cur.return) {
+      let dep = cur.dependencies && cur.dependencies.firstContext;
+      while (dep) {
+        const val = dep.memoizedValue;
+        if (val && val.store && typeof val.store.getState === 'function') {
+          cachedReduxStore = val.store;
+          return cachedReduxStore;
+        }
+        dep = dep.next;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Read Antigravity's live Redux state to map every conversation cascadeId -> exact Project name
+   * without renaming any conversation or making extra network calls.
+   */
+  function resolveCascadeProjectMap() {
+    const map = new Map();
+    const store = findReduxStore();
+    if (!store) return map;
+    let st;
+    try { st = store.getState(); } catch (_) { return map; }
+    if (!st) return map;
+
+    const uriToProject = new Map();
+    const projects = st.sidebarProjects && Array.isArray(st.sidebarProjects.projects)
+      ? st.sidebarProjects.projects
+      : [];
+    for (const p of projects) {
+      if (!p || !p.name || !Array.isArray(p.folderUris)) continue;
+      for (const u of p.folderUris) {
+        const norm = normalizeFsUri(u);
+        if (norm) uriToProject.set(norm, p.name);
+      }
+    }
+
+    const summaries = st.trajectorySummaries && st.trajectorySummaries.summaries;
+    if (!summaries || typeof summaries !== 'object') return map;
+
+    for (const [cid, sum] of Object.entries(summaries)) {
+      if (!sum || !Array.isArray(sum.workspaces) || sum.workspaces.length === 0) continue;
+      const rawUri = sum.workspaces[0] && sum.workspaces[0].workspaceFolderAbsoluteUri;
+      if (!rawUri) continue;
+      const norm = normalizeFsUri(rawUri);
+      if (!norm) continue;
+
+      let projName = uriToProject.get(norm) || '';
+      if (!projName) {
+        // Fallback: extract folder basename from workspace URI
+        let decoded = rawUri;
+        try { decoded = decodeURIComponent(rawUri); } catch (_) {}
+        const parts = decoded.replace(/\\/g, '/').replace(/\/+$/, '').split('/').filter(Boolean);
+        projName = parts[parts.length - 1] || '';
+      }
+      if (projName) map.set(cid, projName);
+    }
+    return map;
+  }
+
+  /**
+   * Group Pinned conversations by their owning Project name as collapsible folders.
+   */
+  function buildPinnedProjectNodes(pinnedConvs, cascadeProjectMap) {
+    if (!cfg.enablePinnedProjectGrouping || pinnedConvs.length === 0 || cascadeProjectMap.size === 0) {
+      return { nodes: pinnedConvs.map((r) => ({ kind: 'pinned-conv', row: r })), hasFolders: false };
+    }
+
+    const inlineNodes = [];
+    const folderNodes = [];
+    const plainNodes = [];
+    const groupMap = new Map();
+
+    for (const row of pinnedConvs) {
+      const projName = row.cascadeId ? cascadeProjectMap.get(row.cascadeId) : '';
+      if (projName) {
+        let gNode = groupMap.get(projName);
+        if (!gNode) {
+          gNode = {
+            kind: 'pinned-proj-group',
+            key: 'pinned-proj:' + projName,
+            label: projName,
+            items: []
+          };
+          groupMap.set(projName, gNode);
+          inlineNodes.push(gNode);
+          folderNodes.push(gNode);
+        }
+        gNode.items.push(row);
+      } else {
+        const plain = { kind: 'pinned-conv', row };
+        inlineNodes.push(plain);
+        plainNodes.push(plain);
+      }
+    }
+
+    if (folderNodes.length === 0) {
+      return { nodes: pinnedConvs.map((r) => ({ kind: 'pinned-conv', row: r })), hasFolders: false };
+    }
+
+    for (const fNode of folderNodes) {
+      fNode.items = sortFolderItems(fNode.items, cfg.folderItemSort);
+    }
+
+    if (cfg.folderPosition === 'inline') {
+      return { nodes: inlineNodes, hasFolders: true };
+    }
+
+    const sortedFolders = sortFolderNodes(
+      folderNodes,
+      cfg.folderSort,
+      (f) => Math.min(...f.items.map((r) => r.index)),
+      (f) => f.items.length
+    );
+
+    if (cfg.folderPosition === 'bottom') {
+      return { nodes: plainNodes.concat(sortedFolders), hasFolders: true };
+    }
+    return { nodes: sortedFolders.concat(plainNodes), hasFolders: true };
+  }
+
   function applyTree() {
     if (applying) return;
     const sc = selectors.getScrollContainer();
@@ -604,8 +747,25 @@ function mount(ctx) {
       }
       const offscreenTail = Math.max(0, nativeListHeight - nativeRenderedBottom);
 
-      // Rows strictly before or including the Projects header remain untouched
-      for (let i = 0; i <= projectsSectionIdx; i++) {
+      // Detect Pinned section before Projects section (for Pinned-by-Project folder grouping)
+      const pinnedSectionIdx = classified.findIndex(
+        (r, i) => i < projectsSectionIdx && r.type === 'section' && r.sectionId === 'pinned-section-header'
+      );
+      const pinnedConvs = [];
+      const pinnedSpacers = [];
+      if (pinnedSectionIdx !== -1 && cfg.enablePinnedProjectGrouping) {
+        for (let i = pinnedSectionIdx + 1; i < projectsSectionIdx; i++) {
+          if (classified[i].type === 'conversation') pinnedConvs.push(classified[i]);
+          else pinnedSpacers.push(classified[i]);
+        }
+      }
+      const cascadeProjectMap = pinnedConvs.length > 0 ? resolveCascadeProjectMap() : new Map();
+      const pinnedTree = buildPinnedProjectNodes(pinnedConvs, cascadeProjectMap);
+      const hasPinnedFolders = pinnedTree.hasFolders;
+
+      // Rows strictly before Pinned (or before/including Projects when Pinned isn't grouped) remain untouched
+      const untouchedEnd = hasPinnedFolders ? pinnedSectionIdx : projectsSectionIdx;
+      for (let i = 0; i <= untouchedEnd; i++) {
         const el = classified[i].el;
         el.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
         el.style.removeProperty('--mavity-y');
@@ -653,6 +813,7 @@ function mount(ctx) {
       // Build tree model
       const topNodes = buildProjectNodes(projectBlocks);
       const hasAnyVirtualFolder =
+        hasPinnedFolders ||
         topNodes.some((n) => n.kind === 'project-group') ||
         projectBlocks.some((b) => buildConversationNodes(b).some((cn) => cn.kind === 'conv-group'));
 
@@ -678,6 +839,52 @@ function mount(ctx) {
       const projectsHeader = classified[projectsSectionIdx];
       let cursorY = projectsHeader.nativeY + projectsHeader.height;
       const fragment = document.createDocumentFragment();
+
+      // Lay out Pinned conversations grouped by Project folders (matching Projects view hierarchy)
+      if (hasPinnedFolders && pinnedSectionIdx !== -1) {
+        const pinnedHeader = classified[pinnedSectionIdx];
+        cursorY = pinnedHeader.nativeY + pinnedHeader.height;
+
+        for (const pNode of pinnedTree.nodes) {
+          if (pNode.kind === 'pinned-conv') {
+            setRowPosition(pNode.row.el, cursorY, '');
+            cursorY += pNode.row.height;
+          } else if (pNode.kind === 'pinned-proj-group') {
+            const groupCollapsed = isCollapsed(pNode.key);
+            const folderEl = createFolderElement({
+              key: pNode.key,
+              label: pNode.label,
+              count: pNode.items.length,
+              level: 'project',
+              collapsed: groupCollapsed,
+              y: cursorY,
+              indentClass: '',
+              onToggle: toggleFolder,
+              iconFn: ctx.icon
+            });
+            fragment.appendChild(folderEl);
+            cursorY += FOLDER_HEIGHT_PROJECT;
+
+            for (const cRow of pNode.items) {
+              if (groupCollapsed) {
+                hideRow(cRow.el);
+              } else {
+                setRowPosition(cRow.el, cursorY, 'mavity-indent-1');
+                cursorY += cRow.height;
+              }
+            }
+          }
+        }
+
+        for (const sp of pinnedSpacers) {
+          setRowPosition(sp.el, cursorY, '');
+          cursorY += sp.height;
+        }
+
+        // Position the "Projects" section header right below the Pinned section
+        setRowPosition(projectsHeader.el, cursorY, '');
+        cursorY += projectsHeader.height;
+      }
 
       // Lay out any leading orphan rows (if virtual scroll started mid-project)
       for (const row of leadingOrphans) {
