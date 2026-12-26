@@ -577,6 +577,9 @@ function mount(ctx) {
     if (quickBtn) {
       ev.stopPropagation();
       const action = quickBtn.getAttribute('data-quick');
+      if (window.__MAVITY__ && typeof window.__MAVITY__.closeOtherPanels === 'function') {
+        window.__MAVITY__.closeOtherPanels('');
+      }
       setOpen(false);
       if (action === 'theme') {
         if (!window.__MAVITY_THEME__) window.__MAVITY__.enable('theme-studio');

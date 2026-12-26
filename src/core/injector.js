@@ -196,11 +196,42 @@ class Injector {
     existing.forEach((el) => el.remove());
   }
 
+  const PANEL_GLOBALS = [
+    '__MAVITY_CONTROL_CENTER__',
+    '__MAVITY_THEME__',
+    '__MAVITY_CALENDAR__',
+    '__MAVITY_FILES__',
+    '__MAVITY_READING__',
+    '__MAVITY_STATS__',
+    '__MAVITY_OUTLINE__',
+    '__MAVITY_EXPORTER__',
+    '__MAVITY_VAULT__',
+    '__MAVITY_SPONSOR__'
+  ];
+
+  function closeOtherPanels(exceptName) {
+    for (const key of PANEL_GLOBALS) {
+      if (key === exceptName) continue;
+      const ctrl = window[key];
+      if (ctrl && typeof ctrl.close === 'function') {
+        try { ctrl.close(); } catch (_) {}
+      }
+    }
+  }
+
   function getDock() {
     let dock = document.getElementById('mavity-bottom-dock');
     if (!dock) {
       dock = document.createElement('div');
       dock.id = 'mavity-bottom-dock';
+      dock.addEventListener('click', (ev) => {
+        const target = ev.target;
+        if (!target || !target.closest) return;
+        if (target.closest('#mavity-status-badge')) closeOtherPanels('__MAVITY_CONTROL_CENTER__');
+        else if (target.closest('#mavity-theme-fab')) closeOtherPanels('__MAVITY_THEME__');
+        else if (target.closest('#mavity-files-fab')) closeOtherPanels('__MAVITY_FILES__');
+        else if (target.closest('#mavity-vault-fab')) closeOtherPanels('__MAVITY_VAULT__');
+      }, true);
       (document.body || document.documentElement).appendChild(dock);
     }
     return dock;
@@ -416,6 +447,7 @@ class Injector {
     icon: renderIcon,
     listIcons: () => Object.keys(ICON_PATHS),
     logs: () => browserLogRing.slice(),
+    closeOtherPanels,
 
     setLocale(nextLocale) {
       try {
