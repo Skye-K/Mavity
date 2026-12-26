@@ -148,8 +148,8 @@
       "enabled": true,
       "showFloatingButton": true,
       "contextWindowTokens": 200000,
-      "largeInputChars": 3000,
-      "largeInputLines": 80,
+      "largeInputChars": 1800,
+      "largeInputLines": 50,
       "pollIntervalMs": 2500
     },
     "sponsor": {

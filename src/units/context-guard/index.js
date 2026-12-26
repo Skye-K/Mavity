@@ -11,8 +11,8 @@ const { MESSAGES } = require('./i18n.js');
 const DEFAULT_CONFIG = {
   showFloatingButton: true,
   contextWindowTokens: 200000,
-  largeInputChars: 3000,
-  largeInputLines: 80,
+  largeInputChars: 1800,
+  largeInputLines: 50,
   pollIntervalMs: 2500
 };
 
@@ -451,11 +451,13 @@ function mount(ctx) {
 
     const lines = text.split('\n');
     const lineCount = lines.length;
-    const mentions = (text.match(/@[a-zA-Z0-9_./\\-]+/g) || []).length;
-    const hasLongLine = lines.some((l) => l.length > 600);
+    const textMentions = (text.match(/@[^\s@]+/g) || []).length;
+    const domMentionChips = box.querySelectorAll('[data-lexical-mention], [data-testid*="mention"], [class*="mention-chip"], [class*="context-chip"]').length;
+    const mentions = Math.max(textMentions, domMentionChips);
+    const hasLongLine = lines.some((l) => l.length > 500);
     const hasStackNoise = /(at\s+\S+\s+\([^)]+:\d+:\d+\)|Traceback \(most recent call last\)|node_modules[\\/])/i.test(text);
 
-    const isLarge = chars >= cfg.largeInputChars || lineCount >= cfg.largeInputLines || mentions >= 5 || (hasLongLine && chars >= 1200);
+    const isLarge = chars >= cfg.largeInputChars || lineCount >= cfg.largeInputLines || mentions >= 4 || (hasLongLine && chars >= 1000) || (hasStackNoise && chars >= 600);
     if (!isLarge) {
       saverBar.classList.remove('mavity-show');
       return;
@@ -654,6 +656,7 @@ function mount(ctx) {
   const pollTimer = setInterval(() => {
     health = analyzeConversationHealth(cfg.contextWindowTokens);
     updateFab();
+    inspectComposerVolume();
     if (panelOpen && activeTab === 'health') renderPanel();
   }, Math.max(1500, cfg.pollIntervalMs || 2500));
 
