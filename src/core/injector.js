@@ -206,6 +206,8 @@ class Injector {
     '__MAVITY_OUTLINE__',
     '__MAVITY_EXPORTER__',
     '__MAVITY_VAULT__',
+    '__MAVITY_QUOTA__',
+    '__MAVITY_CONTEXT__',
     '__MAVITY_SPONSOR__'
   ];
 
@@ -218,6 +220,8 @@ class Injector {
     files: { elId: 'mavity-files-panel', globalName: '__MAVITY_FILES__' },
     stats: { elId: 'mavity-stats-panel', globalName: '__MAVITY_STATS__' },
     vault: { elId: 'mavity-vault-panel', globalName: '__MAVITY_VAULT__' },
+    quota: { elId: 'mavity-quota-panel', globalName: '__MAVITY_QUOTA__' },
+    context: { elId: 'mavity-context-panel', globalName: '__MAVITY_CONTEXT__' },
     sponsor: { elId: 'mavity-sponsor-modal', globalName: '__MAVITY_SPONSOR__' }
   };
 
@@ -280,6 +284,8 @@ class Injector {
         else if (target.closest('#mavity-theme-fab')) closeOtherPanels('__MAVITY_THEME__');
         else if (target.closest('#mavity-files-fab')) closeOtherPanels('__MAVITY_FILES__');
         else if (target.closest('#mavity-vault-fab')) closeOtherPanels('__MAVITY_VAULT__');
+        else if (target.closest('#mavity-quota-fab')) closeOtherPanels('__MAVITY_QUOTA__');
+        else if (target.closest('#mavity-ctx-fab')) closeOtherPanels('__MAVITY_CONTEXT__');
       }, true);
       (document.body || document.documentElement).appendChild(dock);
     }

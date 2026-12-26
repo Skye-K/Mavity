@@ -1409,6 +1409,22 @@ function startLocalBridge(config = {}) {
         return res.end(JSON.stringify({ ok: true }));
       }
 
+      // --- Quota Monitor State Persistence (survives Antigravity random localhost port changes) ---
+      if (req.method === 'GET' && pathname === '/api/quota/state') {
+        const saved = readJsonSafe(path.join(DATA_DIR, 'quota-state.json'), null);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({ ok: true, state: saved }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/quota/state') {
+        const body = await readJsonBody(req);
+        if (body && typeof body === 'object') {
+          writeJsonSafe(path.join(DATA_DIR, 'quota-state.json'), body);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+
       // --- Third-Party Plugin Theme Sync Endpoint ---
       if (req.method === 'POST' && pathname === '/api/theme/sync') {
         const body = await readJsonBody(req);

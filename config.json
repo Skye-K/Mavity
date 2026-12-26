@@ -28,6 +28,8 @@
     "dynamic-island",
     "browser-zoom",
     "browser-vault",
+    "quota-monitor",
+    "context-guard",
     "sponsor",
     "control-center"
   ],
@@ -133,6 +135,22 @@
     "browser-vault": {
       "enabled": false,
       "bridgeUrl": "http://127.0.0.1:37821"
+    },
+    "quota-monitor": {
+      "enabled": true,
+      "storageKey": "mavity:quota-monitor:state",
+      "bridgeUrl": "http://127.0.0.1:37821",
+      "showFloatingButton": true,
+      "defaultTier": "pro",
+      "pollIntervalMs": 3000
+    },
+    "context-guard": {
+      "enabled": true,
+      "showFloatingButton": true,
+      "contextWindowTokens": 200000,
+      "largeInputChars": 3000,
+      "largeInputLines": 80,
+      "pollIntervalMs": 2500
     },
     "sponsor": {
       "enabled": true,
