@@ -113,9 +113,22 @@ function analyzeConversationHealth(windowTokens) {
   for (let i = 0; i < userNodes.length; i++) scanNode(userNodes[i]);
   for (let i = 0; i < aiNodes.length; i++) scanNode(aiNodes[i]);
 
+  // Prefer Antigravity's official [data-testid="context-usage-indicator"] percentage when available
+  let nativePct = null;
+  const nativeEl = document.querySelector('[data-testid="context-usage-indicator"]');
+  if (nativeEl) {
+    const aria = nativeEl.getAttribute('aria-label') || nativeEl.getAttribute('title') || nativeEl.textContent || '';
+    const m = aria.match(/(\d{1,3})\s*%/);
+    if (m) nativePct = Math.max(0, Math.min(100, Number(m[1])));
+  }
+
   // Add realistic overhead for system prompt + tool call metadata (~1.35x + 6k baseline when active)
-  const effectiveTokens = turns > 0 ? Math.round(totalTokens * 1.35 + turns * 320 + 6000) : 0;
-  const fillPct = Math.min(100, Math.round((effectiveTokens / Math.max(10000, windowTokens)) * 100));
+  const fillPct = nativePct !== null
+    ? nativePct
+    : Math.min(100, Math.round(((turns > 0 ? Math.round(totalTokens * 1.35 + turns * 320 + 6000) : 0) / Math.max(10000, windowTokens)) * 100));
+  const effectiveTokens = nativePct !== null
+    ? Math.round((Math.max(10000, windowTokens) * nativePct) / 100)
+    : (turns > 0 ? Math.round(totalTokens * 1.35 + turns * 320 + 6000) : 0);
   const noisePct = totalChars > 0 ? Math.min(100, Math.round((codeChars / totalChars) * 100)) : 0;
 
   let status = 'fresh';

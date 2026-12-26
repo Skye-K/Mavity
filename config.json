@@ -138,11 +138,11 @@
     },
     "quota-monitor": {
       "enabled": true,
-      "storageKey": "mavity:quota-monitor:state",
+      "storageKey": "mavity:quota-monitor:state:v2",
       "bridgeUrl": "http://127.0.0.1:37821",
       "showFloatingButton": true,
       "defaultTier": "pro",
-      "pollIntervalMs": 3000
+      "pollIntervalMs": 2500
     },
     "context-guard": {
       "enabled": true,

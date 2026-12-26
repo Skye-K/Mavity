@@ -9,32 +9,36 @@
 const { MESSAGES } = require('./i18n.js');
 
 const DEFAULT_CONFIG = {
-  storageKey: 'mavity:quota-monitor:state',
+  storageKey: 'mavity:quota-monitor:state:v2',
   bridgeUrl: 'http://127.0.0.1:37821',
   showFloatingButton: true,
   defaultTier: 'pro', // 'free' | 'pro' | 'ultra'
-  pollIntervalMs: 3000
+  pollIntervalMs: 2500
 };
 
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Calibrated weighted-unit budgets per plan tier (approx. turns * complexity weight)
 const TIER_BUDGETS = {
-  free: { gemini: 45, claude: 20, weekly: 220 },
-  pro: { gemini: 180, claude: 90, weekly: 1100 },
-  ultra: { gemini: 600, claude: 320, weekly: 4000 }
+  free: { gemini: 45, geminiWeekly: 220, claude: 20, claudeWeekly: 100 },
+  pro: { gemini: 180, geminiWeekly: 1100, claude: 90, claudeWeekly: 450 },
+  ultra: { gemini: 600, geminiWeekly: 4000, claude: 320, claudeWeekly: 1800 }
 };
+
+const POOL_KEYS = ['gemini', 'geminiWeekly', 'claude', 'claudeWeekly'];
 
 function createFreshState(tier) {
   const now = Date.now();
   return {
+    version: 2,
     tier: TIER_BUDGETS[tier] ? tier : 'pro',
     updatedAt: now,
+    syncedFromNativeAt: 0,
     pools: {
       gemini: { used: 0, resetAt: now + FIVE_HOURS_MS, turns: 0, blocked: false, events: [] },
+      geminiWeekly: { used: 0, resetAt: now + SEVEN_DAYS_MS, turns: 0, blocked: false, events: [] },
       claude: { used: 0, resetAt: now + FIVE_HOURS_MS, turns: 0, blocked: false, events: [] },
-      weekly: { used: 0, resetAt: now + SEVEN_DAYS_MS, turns: 0, blocked: false, events: [] }
+      claudeWeekly: { used: 0, resetAt: now + SEVEN_DAYS_MS, turns: 0, blocked: false, events: [] }
     },
     seenConvTurns: {}
   };
@@ -42,15 +46,17 @@ function createFreshState(tier) {
 
 function normalizeState(raw, defaultTier) {
   const fresh = createFreshState(defaultTier);
-  if (!raw || typeof raw !== 'object') return fresh;
+  if (!raw || typeof raw !== 'object' || raw.version !== 2) return fresh;
   const tier = TIER_BUDGETS[raw.tier] ? raw.tier : fresh.tier;
   const out = {
+    version: 2,
     tier,
     updatedAt: Number(raw.updatedAt) || Date.now(),
+    syncedFromNativeAt: Number(raw.syncedFromNativeAt) || 0,
     pools: {},
     seenConvTurns: (raw.seenConvTurns && typeof raw.seenConvTurns === 'object') ? raw.seenConvTurns : {}
   };
-  for (const key of ['gemini', 'claude', 'weekly']) {
+  for (const key of POOL_KEYS) {
     const src = (raw.pools && raw.pools[key]) || {};
     const def = fresh.pools[key];
     out.pools[key] = {
@@ -62,6 +68,18 @@ function normalizeState(raw, defaultTier) {
     };
   }
   return out;
+}
+
+function parseDurationMs(str) {
+  if (!str) return 0;
+  let totalSec = 0;
+  const d = str.match(/(\d+)\s*d(?:ays?)?/i);
+  const h = str.match(/(\d+)\s*h(?:ours?|r)?/i);
+  const m = str.match(/(\d+)\s*m(?:in(?:utes?)?)?/i);
+  if (d) totalSec += Number(d[1]) * 86400;
+  if (h) totalSec += Number(h[1]) * 3600;
+  if (m) totalSec += Number(m[1]) * 60;
+  return totalSec * 1000;
 }
 
 function formatCountdown(ms, compact) {
@@ -113,8 +131,93 @@ function classifyModelPool(modelName) {
   return 'gemini';
 }
 
-function parseNativeQuotaBanner() {
-  const candidates = document.querySelectorAll('[role="alert"], [class*="banner"], [class*="quota"], div, p, span');
+/**
+ * Parse Antigravity's native Usage popover ("用量" / "Usage") when open in DOM,
+ * extracting exact official percentages & reset timers for Gemini & Claude/GPT 5h & Weekly pools.
+ */
+function parseNativeUsagePopover() {
+  const containers = document.querySelectorAll('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper], div');
+  for (let i = containers.length - 1; i >= 0; i--) {
+    const el = containers[i];
+    if (el.id === 'mavity-quota-panel' || el.closest('#mavity-quota-panel, #mavity-bottom-dock')) continue;
+    const txt = (el.innerText || el.textContent || '').trim();
+    if (txt.length < 40 || txt.length > 900) continue;
+    if (!/Gemini Models/i.test(txt) || !/5h limit/i.test(txt)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+
+    const result = { tier: null, pools: {} };
+    if (/Google AI Ultra/i.test(txt)) result.tier = 'ultra';
+    else if (/Google AI Pro/i.test(txt)) result.tier = 'pro';
+    else if (/Free/i.test(txt)) result.tier = 'free';
+
+    const parseSection = (sectionText, prefix) => {
+      if (!sectionText) return;
+      const weeklyMatch = sectionText.match(/Weekly limit[\s\S]{0,120}?(\d{1,3})%(?:[\s\S]{0,80}?Resets in\s*([^\n]+))?/i);
+      if (weeklyMatch) {
+        result.pools[prefix + 'Weekly'] = {
+          remainPct: Math.max(0, Math.min(100, Number(weeklyMatch[1]))),
+          resetMs: parseDurationMs(weeklyMatch[2] || '')
+        };
+      } else {
+        const wAlt = sectionText.match(/Weekly limit[\s\S]{0,60}?Resets in\s*([^\n]+)[\s\S]{0,60}?(\d{1,3})%/i);
+        if (wAlt) {
+          result.pools[prefix + 'Weekly'] = {
+            remainPct: Math.max(0, Math.min(100, Number(wAlt[2]))),
+            resetMs: parseDurationMs(wAlt[1] || '')
+          };
+        }
+      }
+
+      const fiveMatch = sectionText.match(/5h limit[\s\S]{0,120}?(\d{1,3})%(?:[\s\S]{0,80}?Resets in\s*([^\n]+))?/i);
+      if (fiveMatch) {
+        result.pools[prefix] = {
+          remainPct: Math.max(0, Math.min(100, Number(fiveMatch[1]))),
+          resetMs: parseDurationMs(fiveMatch[2] || '')
+        };
+      } else {
+        const fAlt = sectionText.match(/5h limit[\s\S]{0,60}?Resets in\s*([^\n]+)[\s\S]{0,60}?(\d{1,3})%/i);
+        if (fAlt) {
+          result.pools[prefix] = {
+            remainPct: Math.max(0, Math.min(100, Number(fAlt[2]))),
+            resetMs: parseDurationMs(fAlt[1] || '')
+          };
+        }
+      }
+    };
+
+    const gIdx = txt.search(/Gemini Models/i);
+    const cIdx = txt.search(/Claude and GPT models/i);
+    if (gIdx !== -1) {
+      const gSec = cIdx > gIdx ? txt.slice(gIdx, cIdx) : txt.slice(gIdx);
+      parseSection(gSec, 'gemini');
+    }
+    if (cIdx !== -1) {
+      parseSection(txt.slice(cIdx), 'claude');
+    }
+
+    if (Object.keys(result.pools).length > 0) return result;
+  }
+  return null;
+}
+
+/**
+ * Also read any visible live 5H pool quota badge in the page (e.g. "5H 58%").
+ */
+function parseVisiblePoolBadge() {
+  const btn = document.querySelector('button[aria-label*="Current pool quota"], [role="button"][aria-label*="Current pool quota"]');
+  if (!btn) return null;
+  const txt = (btn.textContent || '').trim();
+  const m = txt.match(/5H\s*(\d{1,3})%/i);
+  if (!m) return null;
+  return Math.max(0, Math.min(100, Number(m[1])));
+}
+
+/**
+ * Detect genuine quota-exhausted blocker banners (never matching Usage popover "Resets in").
+ */
+function parseNativeQuotaBlocker() {
+  const candidates = document.querySelectorAll('[role="alert"], [class*="banner"], div, p, span');
   for (let i = candidates.length - 1; i >= 0; i--) {
     const el = candidates[i];
     if (el.children.length > 3) continue;
@@ -122,17 +225,10 @@ function parseNativeQuotaBanner() {
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
     const txt = (el.textContent || '').trim();
-    if (txt.length < 10 || txt.length > 240) continue;
-    if (/(Baseline model quota reached|Your plan's baseline quota will refresh|Individual quota reached|quota will reset|resets in)/i.test(txt)) {
-      let resetMs = 0;
-      const hm = txt.match(/(\d+)\s*h(?:ours?)?\s*(?:(\d+)\s*m)?/i);
-      const mo = !hm && txt.match(/(\d+)\s*m(?:in(?:utes?)?)?/i);
-      if (hm) {
-        resetMs = (Number(hm[1]) * 3600 + (Number(hm[2]) || 0) * 60) * 1000;
-      } else if (mo) {
-        resetMs = Number(mo[1]) * 60 * 1000;
-      }
-      return { blocked: true, resetMs, raw: txt };
+    if (txt.length < 14 || txt.length > 220) continue;
+    if (/Weekly limit|5h limit|Gemini Models|Claude and GPT/i.test(txt)) continue;
+    if (/(Baseline model quota reached|Your plan's baseline quota will refresh|Individual quota reached)/i.test(txt)) {
+      return { blocked: true, resetMs: parseDurationMs(txt) };
     }
   }
   return null;
@@ -152,7 +248,7 @@ function mount(ctx) {
 
   let panelOpen = false;
   let activeModel = detectActiveModelName();
-  let bannerCalibrated = false;
+  let blockerActive = false;
   let saveTimer = null;
 
   function persistState() {
@@ -167,16 +263,16 @@ function mount(ctx) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(state)
       }).catch(() => {});
-    }, 600);
+    }, 500);
   }
 
-  // Hydrate from bridge (survives Antigravity random localhost port changes)
+  // Hydrate from bridge (v2 schema only — ignores stale v1)
   fetch(cfg.bridgeUrl + '/api/quota/state', { cache: 'no-cache' })
     .then((r) => (r.ok ? r.json() : null))
     .then((data) => {
-      if (data && data.ok && data.state) {
+      if (data && data.ok && data.state && data.state.version === 2) {
         const remote = normalizeState(data.state, cfg.defaultTier);
-        if ((remote.updatedAt || 0) > (state.updatedAt || 0) || (state.pools.weekly.turns === 0 && remote.pools.weekly.turns > 0)) {
+        if ((remote.updatedAt || 0) > (state.updatedAt || 0)) {
           state = remote;
           try { localStorage.setItem(cfg.storageKey, JSON.stringify(state)); } catch (_) {}
           updateFab();
@@ -186,12 +282,32 @@ function mount(ctx) {
     })
     .catch(() => {});
 
+  function setPoolRemainPct(poolKey, remainPct, resetMs) {
+    const budget = (TIER_BUDGETS[state.tier] || TIER_BUDGETS.pro)[poolKey] || 100;
+    const pool = state.pools[poolKey];
+    const targetUsed = Number((((100 - remainPct) / 100) * budget).toFixed(2));
+    let changed = false;
+    if (Math.abs(pool.used - targetUsed) > 0.5 || pool.blocked !== (remainPct === 0)) {
+      pool.used = targetUsed;
+      pool.blocked = remainPct === 0;
+      changed = true;
+    }
+    if (resetMs > 60000) {
+      const targetReset = Date.now() + resetMs;
+      if (Math.abs(targetReset - pool.resetAt) > 120000) {
+        pool.resetAt = targetReset;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   function rolloverExpiredWindows() {
     const now = Date.now();
     let changed = false;
-    for (const key of ['gemini', 'claude', 'weekly']) {
+    for (const key of POOL_KEYS) {
       const pool = state.pools[key];
-      const dur = key === 'weekly' ? SEVEN_DAYS_MS : FIVE_HOURS_MS;
+      const dur = key.endsWith('Weekly') ? SEVEN_DAYS_MS : FIVE_HOURS_MS;
       if (now >= pool.resetAt) {
         pool.used = 0;
         pool.turns = 0;
@@ -212,7 +328,6 @@ function mount(ctx) {
       : Math.max(0, Math.min(100, Math.round(((budget - pool.used) / budget) * 100)));
     const remainMs = Math.max(0, pool.resetAt - Date.now());
 
-    // Burn rate over last 60 minutes
     const cutoff = Date.now() - 60 * 60 * 1000;
     const recent = (pool.events || []).filter((e) => e.t >= cutoff);
     let burnUnitsPerHr = 0;
@@ -244,44 +359,54 @@ function mount(ctx) {
     const detected = detectActiveModelName();
     if (detected) activeModel = detected;
     const activePoolKey = classifyModelPool(activeModel);
+    let stateChanged = false;
 
-    // 1. Check native Antigravity quota banner for exact auto-calibration
-    const banner = parseNativeQuotaBanner();
-    if (banner && banner.blocked) {
-      const pool = state.pools[activePoolKey];
-      const budget = (TIER_BUDGETS[state.tier] || TIER_BUDGETS.pro)[activePoolKey];
-      let changed = false;
-      if (!pool.blocked || pool.used < budget) {
-        pool.blocked = true;
-        pool.used = budget;
-        changed = true;
+    // 1. Sync exact official values if Antigravity's native Usage popover is open
+    const usageData = parseNativeUsagePopover();
+    if (usageData) {
+      if (usageData.tier && TIER_BUDGETS[usageData.tier] && state.tier !== usageData.tier) {
+        state.tier = usageData.tier;
+        stateChanged = true;
       }
-      if (banner.resetMs > 60000) {
-        const targetReset = Date.now() + banner.resetMs;
-        if (Math.abs(targetReset - pool.resetAt) > 120000) {
-          pool.resetAt = targetReset;
-          changed = true;
+      for (const [k, info] of Object.entries(usageData.pools)) {
+        if (state.pools[k] && setPoolRemainPct(k, info.remainPct, info.resetMs)) {
+          stateChanged = true;
         }
       }
-      bannerCalibrated = true;
-      if (changed) persistState();
-    } else {
-      bannerCalibrated = false;
+      state.syncedFromNativeAt = Date.now();
     }
 
-    // 2. Track newly completed assistant responses in active conversation
+    // 2. Sync live 5H percentage from visible pool badge (e.g. "5H 58%")
+    const live5hPct = parseVisiblePoolBadge();
+    if (live5hPct !== null) {
+      if (setPoolRemainPct(activePoolKey, live5hPct, 0)) {
+        stateChanged = true;
+      }
+      state.syncedFromNativeAt = Date.now();
+    }
+
+    // 3. Detect genuine quota exhaustion banner
+    const blocker = parseNativeQuotaBlocker();
+    if (blocker && blocker.blocked) {
+      blockerActive = true;
+      if (setPoolRemainPct(activePoolKey, 0, blocker.resetMs)) {
+        stateChanged = true;
+      }
+    } else {
+      blockerActive = false;
+    }
+
+    // 4. Track newly completed assistant turns for burn-rate calculation
     const cid = getActiveConvId();
     if (cid) {
       const replies = document.querySelectorAll('[data-testid="planner-response-text"]');
       const count = replies.length;
       const prev = Number(state.seenConvTurns[cid]);
       if (isNaN(prev)) {
-        // First time observing this conversation: record baseline without charging historical turns
         state.seenConvTurns[cid] = count;
-        persistState();
+        stateChanged = true;
       } else if (count > prev) {
         const delta = Math.min(count - prev, 8);
-        // Estimate weight based on last reply length + tool blocks
         const lastEl = replies[count - 1];
         const len = lastEl ? (lastEl.textContent || '').length : 400;
         const complexity = len > 4000 ? 1.8 : len > 1500 ? 1.3 : 1.0;
@@ -289,27 +414,32 @@ function mount(ctx) {
         const now = Date.now();
 
         const targetPool = state.pools[activePoolKey];
-        targetPool.used = Number((targetPool.used + weight).toFixed(2));
+        if (live5hPct === null) {
+          targetPool.used = Number((targetPool.used + weight).toFixed(2));
+        }
         targetPool.turns += delta;
         targetPool.events.push({ t: now, w: weight });
         if (targetPool.events.length > 60) targetPool.events = targetPool.events.slice(-60);
 
-        const weeklyPool = state.pools.weekly;
-        weeklyPool.used = Number((weeklyPool.used + weight).toFixed(2));
+        const weeklyKey = activePoolKey + 'Weekly';
+        const weeklyPool = state.pools[weeklyKey];
+        if (!usageData) {
+          weeklyPool.used = Number((weeklyPool.used + weight).toFixed(2));
+        }
         weeklyPool.turns += delta;
         weeklyPool.events.push({ t: now, w: weight });
         if (weeklyPool.events.length > 60) weeklyPool.events = weeklyPool.events.slice(-60);
 
         state.seenConvTurns[cid] = count;
-        // Trim map to last 120 conversations
         const keys = Object.keys(state.seenConvTurns);
         if (keys.length > 120) {
           for (let i = 0; i < keys.length - 120; i++) delete state.seenConvTurns[keys[i]];
         }
-        persistState();
+        stateChanged = true;
       }
     }
 
+    if (stateChanged) persistState();
     updateFab();
     if (panelOpen) renderPanel();
   }
@@ -367,10 +497,11 @@ function mount(ctx) {
   function renderPanel() {
     rolloverExpiredWindows();
     const activeKey = classifyModelPool(activeModel);
-    const gInfo = getPoolStats('gemini');
-    const cInfo = getPoolStats('claude');
-    const wInfo = getPoolStats('weekly');
-    const activeInfo = activeKey === 'claude' ? cInfo : gInfo;
+    const g5 = getPoolStats('gemini');
+    const gw = getPoolStats('geminiWeekly');
+    const c5 = getPoolStats('claude');
+    const cw = getPoolStats('claudeWeekly');
+    const activeInfo = activeKey === 'claude' ? c5 : g5;
 
     const tiersHtml = ['free', 'pro', 'ultra'].map((tier) => {
       const label = tier === 'free' ? t('tierFree') : tier === 'pro' ? t('tierPro') : t('tierUltra');
@@ -389,22 +520,23 @@ function mount(ctx) {
         '</div>' +
         '<div class="mavity-qm-tiers">' + tiersHtml + '</div>' +
       '</div>' +
-      (bannerCalibrated
+      (blockerActive
         ? '<div class="mavity-qm-notice">' + ctx.icon('alert-circle', { size: 13 }) + '<span>' + t('syncBannerHit') + '</span></div>'
         : '') +
       '<div class="mavity-qm-pools">' +
-        renderPoolCard(gInfo, t('poolGemini'), activeKey === 'gemini') +
-        renderPoolCard(cInfo, t('poolClaude'), activeKey === 'claude') +
-        renderPoolCard(wInfo, t('poolWeekly'), false) +
+        renderPoolCard(g5, t('poolGemini'), activeKey === 'gemini') +
+        renderPoolCard(gw, t('poolGeminiWeekly'), false) +
+        renderPoolCard(c5, t('poolClaude'), activeKey === 'claude') +
+        renderPoolCard(cw, t('poolClaudeWeekly'), false) +
       '</div>' +
       '<div class="mavity-qm-calibrate">' +
         '<div class="mavity-qm-cal-head">' +
           '<span class="mavity-qm-cal-title">' + t('calibrateTitle') + ' (' + activeInfo.remainPct + '%)</span>' +
           '<button type="button" class="mavity-qm-btn" data-qm-action="reset-5h">' + ctx.icon('reset', { size: 12 }) + '<span>' + t('resetWindow') + '</span></button>' +
         '</div>' +
-        '<div class="mavity-qm-cal-hint">' + t('calibrateHint') + ' · ' + t('turnsRecorded', activeInfo.turns) + '</div>' +
+        '<div class="mavity-qm-cal-hint">' + (state.syncedFromNativeAt > 0 ? t('syncedNative') + ' · ' : '') + t('calibrateHint') + '</div>' +
         '<div class="mavity-qm-cal-row">' +
-          '<input type="range" min="0" max="100" step="5" value="' + activeInfo.remainPct + '" class="mavity-qm-slider" data-qm-calibrate="' + activeKey + '" />' +
+          '<input type="range" min="0" max="100" step="1" value="' + activeInfo.remainPct + '" class="mavity-qm-slider" data-qm-calibrate="' + activeKey + '" />' +
         '</div>' +
       '</div>';
   }
@@ -466,7 +598,7 @@ function mount(ctx) {
         state.pools[k].events = [];
         state.pools[k].resetAt = now + FIVE_HOURS_MS;
       }
-      bannerCalibrated = false;
+      blockerActive = false;
       persistState();
       updateFab();
       renderPanel();
@@ -479,9 +611,7 @@ function mount(ctx) {
     if (!slider) return;
     const poolKey = slider.getAttribute('data-qm-calibrate');
     const pct = Math.max(0, Math.min(100, Number(slider.value)));
-    const budget = (TIER_BUDGETS[state.tier] || TIER_BUDGETS.pro)[poolKey] || 100;
-    state.pools[poolKey].used = Number((((100 - pct) / 100) * budget).toFixed(2));
-    state.pools[poolKey].blocked = pct === 0;
+    setPoolRemainPct(poolKey, pct, 0);
     persistState();
     updateFab();
     const titleEl = panel.querySelector('.mavity-qm-cal-title');
@@ -513,8 +643,7 @@ function mount(ctx) {
     updateFab();
   }
 
-  // Tick every 1s when panel open (for smooth countdown), poll DOM every pollIntervalMs
-  const pollTimer = setInterval(sampleLiveUsage, Math.max(1500, cfg.pollIntervalMs || 3000));
+  const pollTimer = setInterval(sampleLiveUsage, Math.max(1200, cfg.pollIntervalMs || 2500));
   const tickTimer = setInterval(() => {
     if (panelOpen) renderPanel();
   }, 1000);
@@ -528,8 +657,9 @@ function mount(ctx) {
       tier: state.tier,
       activeModel,
       gemini: getPoolStats('gemini'),
+      geminiWeekly: getPoolStats('geminiWeekly'),
       claude: getPoolStats('claude'),
-      weekly: getPoolStats('weekly')
+      claudeWeekly: getPoolStats('claudeWeekly')
     })
   };
 
