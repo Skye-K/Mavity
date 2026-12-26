@@ -1425,6 +1425,51 @@ function startLocalBridge(config = {}) {
         return res.end(JSON.stringify({ ok: true }));
       }
 
+      // --- Full Conversation Outline from Local Transcript (bypasses virtual-scroll DOM truncation) ---
+      if (req.method === 'GET' && pathname === '/api/chat/outline') {
+        const convId = String(parsedUrl.searchParams.get('convId') || '').trim();
+        if (!/^[a-f0-9-]{8,64}$/i.test(convId)) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Invalid convId' }));
+        }
+        const transcriptPath = path.join(os.homedir(), '.gemini', 'antigravity', 'brain', convId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (!fs.existsSync(transcriptPath)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({ ok: true, convId, source: 'none', turns: [] }));
+        }
+        try {
+          const raw = fs.readFileSync(transcriptPath, 'utf8');
+          const lines = raw.split(/\r?\n/);
+          const turns = [];
+          for (let i = 0; i < lines.length; i++) {
+            const ln = lines[i].trim();
+            if (!ln || ln[0] !== '{') continue;
+            let obj;
+            try { obj = JSON.parse(ln); } catch (_) { continue; }
+            if (obj.type !== 'USER_INPUT') continue;
+            if (obj.source && obj.source !== 'USER_EXPLICIT') continue;
+            let content = String(obj.content || '');
+            const reqMatch = content.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i);
+            if (reqMatch) content = reqMatch[1];
+            const clean = content.trim().replace(/\s+/g, ' ');
+            if (!clean) continue;
+            const idx = turns.length;
+            turns.push({
+              idx,
+              key: idx + ':' + clean.slice(0, 32),
+              text: clean.slice(0, 120),
+              matchPrefix: clean.slice(0, 40),
+              createdAt: obj.created_at || ''
+            });
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({ ok: true, convId, source: 'transcript', turns }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: err.message }));
+        }
+      }
+
       // --- Third-Party Plugin Theme Sync Endpoint ---
       if (req.method === 'POST' && pathname === '/api/theme/sync') {
         const body = await readJsonBody(req);

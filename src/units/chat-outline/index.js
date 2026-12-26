@@ -10,6 +10,7 @@ const { MESSAGES } = require('./i18n.js');
 
 const DEFAULT_CONFIG = {
   storageKey: 'mavity:chat-outline:bookmarks',
+  bridgeUrl: 'http://127.0.0.1:37821',
   showFloatingButton: true
 };
 
@@ -33,15 +34,92 @@ function saveBookmarks(storageKey, data) {
   } catch (_) {}
 }
 
-function collectTurns() {
+function normalizeText(s) {
+  return String(s || '').trim().replace(/\s+/g, ' ');
+}
+
+function collectDomTurns() {
   const userMsgs = Array.from(document.querySelectorAll('[data-testid="user-message"]'));
   return userMsgs.map((el, idx) => {
     const contentEl = el.querySelector('[data-testid="user-message-content"]') || el;
-    const rawText = (contentEl.innerText || contentEl.textContent || '').trim().replace(/\s+/g, ' ');
+    const rawText = normalizeText(contentEl.innerText || contentEl.textContent || '');
     const text = rawText.slice(0, 120) || ('#' + (idx + 1));
+    const matchPrefix = rawText.slice(0, 40);
     const key = idx + ':' + rawText.slice(0, 32);
-    return { idx, key, text, el };
+    return { idx, key, text, matchPrefix, el };
   });
+}
+
+function findDomMessageForEntry(entry) {
+  if (entry.el && document.contains(entry.el)) return entry.el;
+  const target = normalizeText(entry.matchPrefix || entry.text || '');
+  if (!target) return null;
+  const probe = target.slice(0, 28);
+  const userMsgs = document.querySelectorAll('[data-testid="user-message"]');
+  for (let i = 0; i < userMsgs.length; i++) {
+    const el = userMsgs[i];
+    const contentEl = el.querySelector('[data-testid="user-message-content"]') || el;
+    const txt = normalizeText(contentEl.innerText || contentEl.textContent || '');
+    if (txt && (txt.startsWith(probe) || txt.includes(probe))) {
+      return el;
+    }
+  }
+  return null;
+}
+
+function findChatScrollContainer() {
+  const sample = document.querySelector('[data-testid="user-message"], [data-testid="planner-response-text"]');
+  let cur = sample && sample.parentElement;
+  while (cur && cur !== document.body && cur !== document.documentElement) {
+    const style = window.getComputedStyle(cur);
+    const oy = style.overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 20) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function highlightAndScroll(el) {
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('mavity-turn-highlight');
+  void el.offsetWidth;
+  el.classList.add('mavity-turn-highlight');
+}
+
+/**
+ * Jump to a turn even if Antigravity's virtualized chat hasn't mounted it in DOM yet.
+ */
+function scrollToTurnEntry(entry) {
+  const direct = findDomMessageForEntry(entry);
+  if (direct) {
+    highlightAndScroll(direct);
+    return;
+  }
+
+  const scroller = findChatScrollContainer();
+  if (!scroller) return;
+
+  let attempts = 0;
+  const maxAttempts = 22;
+  const stepLoad = () => {
+    const found = findDomMessageForEntry(entry);
+    if (found) {
+      highlightAndScroll(found);
+      return;
+    }
+    if (attempts >= maxAttempts) return;
+    attempts += 1;
+
+    // Scroll upward in big chunks to trigger Antigravity's lazy-load of earlier turns
+    const nextTop = Math.max(0, scroller.scrollTop - Math.max(scroller.clientHeight * 1.4, 900));
+    scroller.scrollTop = nextTop;
+    scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+
+    setTimeout(stepLoad, 140);
+  };
+  stepLoad();
 }
 
 let instance = null;
@@ -53,6 +131,7 @@ function mount(ctx) {
   let panelOpen = false;
   let filterBookmarks = false;
   let cachedTurns = [];
+  let transcriptCache = { convId: '', turns: null, fetchedAt: 0 };
   let debounceTimer = null;
 
   const fab = document.createElement('button');
@@ -82,15 +161,72 @@ function mount(ctx) {
   }
 
   function escapeHtml(str) {
-    return String(str)
+    return String(str || '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   }
 
+  function fetchFullTranscript(force) {
+    const cid = getConvId();
+    if (!cid || cid === 'global') return;
+    const now = Date.now();
+    if (!force && transcriptCache.convId === cid && Array.isArray(transcriptCache.turns) && (now - transcriptCache.fetchedAt) < 4000) {
+      return;
+    }
+    fetch(cfg.bridgeUrl + '/api/chat/outline?convId=' + encodeURIComponent(cid), { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.ok && Array.isArray(data.turns) && data.turns.length > 0 && getConvId() === cid) {
+          transcriptCache = { convId: cid, turns: data.turns, fetchedAt: Date.now() };
+          if (panelOpen) renderPanel();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function resolveMergedTurns() {
+    const cid = getConvId();
+    const domTurns = collectDomTurns();
+    const hasTranscript = transcriptCache.convId === cid && Array.isArray(transcriptCache.turns) && transcriptCache.turns.length > 0;
+
+    if (!hasTranscript) return domTurns;
+
+    // Start from full transcript turns, attach live DOM elements where mounted,
+    // and append any brand-new DOM turn not yet flushed to transcript.jsonl
+    const merged = transcriptCache.turns.map((tr) => ({
+      idx: tr.idx,
+      key: tr.key,
+      text: tr.text,
+      matchPrefix: tr.matchPrefix || tr.text.slice(0, 40),
+      el: null
+    }));
+
+    const seenPrefixes = new Set(merged.map((m) => normalizeText(m.matchPrefix).slice(0, 28)));
+    for (const dt of domTurns) {
+      const probe = normalizeText(dt.matchPrefix).slice(0, 28);
+      const match = merged.find((m) => normalizeText(m.matchPrefix).slice(0, 28) === probe);
+      if (match) {
+        match.el = dt.el;
+      } else if (probe && !seenPrefixes.has(probe)) {
+        seenPrefixes.add(probe);
+        const idx = merged.length;
+        merged.push({
+          idx,
+          key: idx + ':' + dt.matchPrefix.slice(0, 32),
+          text: dt.text,
+          matchPrefix: dt.matchPrefix,
+          el: dt.el
+        });
+      }
+    }
+
+    return merged;
+  }
+
   function renderPanel() {
-    cachedTurns = collectTurns();
+    cachedTurns = resolveMergedTurns();
     const bmSet = getConvBookmarkSet();
     const visible = filterBookmarks
       ? cachedTurns.filter((item) => bmSet.has(item.key))
@@ -130,7 +266,10 @@ function mount(ctx) {
     panelOpen = Boolean(open);
     panel.classList.toggle('mavity-panel-open', panelOpen);
     fab.classList.toggle('mavity-open', panelOpen);
-    if (panelOpen) renderPanel();
+    if (panelOpen) {
+      renderPanel();
+      fetchFullTranscript(true);
+    }
   }
 
   fab.addEventListener('click', (ev) => {
@@ -163,11 +302,8 @@ function mount(ctx) {
     if (itemEl) {
       const idx = Number(itemEl.getAttribute('data-turn-idx'));
       const entry = cachedTurns[idx];
-      if (entry && entry.el && document.contains(entry.el)) {
-        entry.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        entry.el.classList.remove('mavity-turn-highlight');
-        void entry.el.offsetWidth;
-        entry.el.classList.add('mavity-turn-highlight');
+      if (entry) {
+        scrollToTurnEntry(entry);
       }
     }
   });
@@ -176,6 +312,7 @@ function mount(ctx) {
     if (!panelOpen) return;
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
+      fetchFullTranscript(false);
       renderPanel();
     }, 350);
   });
@@ -188,7 +325,12 @@ function mount(ctx) {
     open: () => setOpen(true),
     close: () => setOpen(false),
     toggle: () => setOpen(!panelOpen),
-    refresh: () => { if (panelOpen) renderPanel(); }
+    refresh: () => {
+      if (panelOpen) {
+        fetchFullTranscript(true);
+        renderPanel();
+      }
+    }
   };
 
   instance = {
