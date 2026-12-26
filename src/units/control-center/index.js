@@ -278,6 +278,7 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-quick-btn" data-quick="stats">' + ctx.icon('bar-chart', { size: 15 }) + '<span>' + t('openStats') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="quota">' + ctx.icon('gauge', { size: 15 }) + '<span>' + t('openQuota') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="context">' + ctx.icon('shield', { size: 15 }) + '<span>' + t('openContext') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="guard">' + ctx.icon('shield-check', { size: 15 }) + '<span>' + t('openGuard') + '</span></button>' +
           (vaultVisible
             ? '<button type="button" class="mavity-cc-quick-btn" data-quick="vault">' + ctx.icon('key', { size: 15 }) + '<span>' + t('openVault') + '</span></button>'
             : '') +
@@ -610,6 +611,9 @@ function mount(ctx) {
       } else if (action === 'context') {
         if (!window.__MAVITY_CONTEXT__) window.__MAVITY__.enable('context-guard');
         if (window.__MAVITY_CONTEXT__) window.__MAVITY_CONTEXT__.open();
+      } else if (action === 'guard') {
+        if (!window.__MAVITY_GUARD__) window.__MAVITY__.enable('auto-guard');
+        if (window.__MAVITY_GUARD__) window.__MAVITY_GUARD__.open();
       } else if (action === 'vault') {
         if (!window.__MAVITY_VAULT__) window.__MAVITY__.enable('browser-vault');
         if (window.__MAVITY_VAULT__) window.__MAVITY_VAULT__.open();

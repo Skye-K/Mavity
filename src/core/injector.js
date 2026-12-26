@@ -208,6 +208,7 @@ class Injector {
     '__MAVITY_VAULT__',
     '__MAVITY_QUOTA__',
     '__MAVITY_CONTEXT__',
+    '__MAVITY_GUARD__',
     '__MAVITY_SPONSOR__'
   ];
 
@@ -222,6 +223,7 @@ class Injector {
     vault: { elId: 'mavity-vault-panel', globalName: '__MAVITY_VAULT__' },
     quota: { elId: 'mavity-quota-panel', globalName: '__MAVITY_QUOTA__' },
     context: { elId: 'mavity-context-panel', globalName: '__MAVITY_CONTEXT__' },
+    guard: { elId: 'mavity-guard-panel', globalName: '__MAVITY_GUARD__' },
     sponsor: { elId: 'mavity-sponsor-modal', globalName: '__MAVITY_SPONSOR__' }
   };
 
@@ -286,6 +288,7 @@ class Injector {
         else if (target.closest('#mavity-vault-fab')) closeOtherPanels('__MAVITY_VAULT__');
         else if (target.closest('#mavity-quota-fab')) closeOtherPanels('__MAVITY_QUOTA__');
         else if (target.closest('#mavity-ctx-fab')) closeOtherPanels('__MAVITY_CONTEXT__');
+        else if (target.closest('#mavity-guard-fab')) closeOtherPanels('__MAVITY_GUARD__');
       }, true);
       (document.body || document.documentElement).appendChild(dock);
     }

@@ -30,6 +30,7 @@
     "browser-vault",
     "quota-monitor",
     "context-guard",
+    "auto-guard",
     "sponsor",
     "control-center"
   ],
@@ -151,6 +152,12 @@
       "largeInputChars": 1800,
       "largeInputLines": 50,
       "pollIntervalMs": 2500
+    },
+    "auto-guard": {
+      "enabled": true,
+      "storageKey": "mavity:auto-guard:state",
+      "showFloatingButton": true,
+      "pollIntervalMs": 900
     },
     "sponsor": {
       "enabled": true,
