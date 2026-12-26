@@ -608,6 +608,9 @@ function mount(ctx) {
       } else if (action === 'sponsor') {
         if (window.__MAVITY_SPONSOR__) window.__MAVITY_SPONSOR__.open();
       }
+      if (window.__MAVITY__ && typeof window.__MAVITY__.attachBackToControlCenter === 'function') {
+        window.__MAVITY__.attachBackToControlCenter(action);
+      }
       return;
     }
 

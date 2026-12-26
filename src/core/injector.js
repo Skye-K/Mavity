@@ -209,7 +209,24 @@ class Injector {
     '__MAVITY_SPONSOR__'
   ];
 
+  const PANEL_DOM_MAP = {
+    theme: { elId: 'mavity-theme-panel', globalName: '__MAVITY_THEME__' },
+    outline: { elId: 'mavity-outline-panel', globalName: '__MAVITY_OUTLINE__' },
+    export: { elId: 'mavity-exporter-modal', globalName: '__MAVITY_EXPORTER__' },
+    reading: { elId: 'mavity-reading-panel', globalName: '__MAVITY_READING__' },
+    calendar: { elId: 'mavity-calendar-panel', globalName: '__MAVITY_CALENDAR__' },
+    files: { elId: 'mavity-files-panel', globalName: '__MAVITY_FILES__' },
+    stats: { elId: 'mavity-stats-panel', globalName: '__MAVITY_STATS__' },
+    vault: { elId: 'mavity-vault-panel', globalName: '__MAVITY_VAULT__' },
+    sponsor: { elId: 'mavity-sponsor-modal', globalName: '__MAVITY_SPONSOR__' }
+  };
+
+  function clearBackButtons() {
+    document.querySelectorAll('.mavity-back-to-cc').forEach((el) => el.remove());
+  }
+
   function closeOtherPanels(exceptName) {
+    clearBackButtons();
     for (const key of PANEL_GLOBALS) {
       if (key === exceptName) continue;
       const ctrl = window[key];
@@ -217,6 +234,38 @@ class Injector {
         try { ctrl.close(); } catch (_) {}
       }
     }
+  }
+
+  function attachBackToControlCenter(panelKey) {
+    const meta = PANEL_DOM_MAP[panelKey];
+    if (!meta) return;
+    const injectOnce = () => {
+      const panelEl = document.getElementById(meta.elId);
+      if (!panelEl) return;
+      const header = panelEl.firstElementChild;
+      const titleBox = header && header.firstElementChild;
+      if (!titleBox || titleBox.querySelector('.mavity-back-to-cc')) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mavity-back-to-cc';
+      btn.title = currentLocale === 'zh' ? '返回控制中心' : 'Back to Control Center';
+      btn.innerHTML = renderIcon('arrow-left', { size: 13 });
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const ctrl = window[meta.globalName];
+        if (ctrl && typeof ctrl.close === 'function') ctrl.close();
+        clearBackButtons();
+        if (window.__MAVITY_CONTROL_CENTER__ && typeof window.__MAVITY_CONTROL_CENTER__.open === 'function') {
+          window.__MAVITY_CONTROL_CENTER__.open();
+        }
+      });
+      titleBox.insertBefore(btn, titleBox.firstChild);
+    };
+    injectOnce();
+    // Some panels re-render innerHTML asynchronously after open() (e.g. fetch status); keep back button attached
+    setTimeout(injectOnce, 60);
+    setTimeout(injectOnce, 220);
   }
 
   function getDock() {
@@ -318,6 +367,31 @@ class Injector {
       #mavity-files-panel .mavity-pf-title svg,
       #mavity-stats-panel .mavity-ud-title svg {
         color: var(--primary, #2f75c3);
+      }
+      .mavity-back-to-cc {
+        width: 24px;
+        height: 24px;
+        margin-right: 2px;
+        margin-left: -4px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted-foreground, #71717a);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+      }
+      .mavity-back-to-cc:hover {
+        background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+        color: var(--primary, #2f75c3) !important;
+        transform: translateX(-1px);
+      }
+      .mavity-back-to-cc svg {
+        color: currentColor !important;
       }
       /* Unified Antigravity-native range slider across all Mavity units */
       input[type="range"].mavity-slider {
@@ -448,6 +522,7 @@ class Injector {
     listIcons: () => Object.keys(ICON_PATHS),
     logs: () => browserLogRing.slice(),
     closeOtherPanels,
+    attachBackToControlCenter,
 
     setLocale(nextLocale) {
       try {
