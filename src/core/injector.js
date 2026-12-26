@@ -300,14 +300,21 @@ class Injector {
     if (!runtimeCfg.showBadge) return;
 
     const style = injectStyle('mavity-badge', \`
+      :root {
+        --mavity-sp-1: 4px;
+        --mavity-sp-2: 8px;
+        --mavity-sp-3: 12px;
+        --mavity-sp-4: 16px;
+        --mavity-sp-6: 24px;
+      }
       #mavity-bottom-dock {
         position: fixed;
-        right: 12px;
-        bottom: 10px;
+        right: 16px;
+        bottom: 12px;
         z-index: 2147483641;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
         pointer-events: none;
       }
       #mavity-bottom-dock > * {

@@ -68,23 +68,23 @@
 
 #mavity-quota-panel {
   position: fixed;
-  right: 12px;
-  bottom: 44px;
+  right: 16px;
+  bottom: 48px;
   z-index: 2147483644;
   width: 348px;
-  max-height: calc(100vh - 68px);
+  max-height: calc(100vh - 72px);
   overflow-y: auto;
   border-radius: 14px;
   background: var(--mavity-surface-solid, var(--background, #ffffff));
   color: var(--foreground, #111827);
   border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 88%, transparent);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
-  padding: 14px;
+  padding: 16px;
   font-family: inherit;
   font-size: 12px;
   display: none;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 #mavity-quota-panel.mavity-open {
@@ -96,14 +96,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
+  margin-bottom: -4px;
   border-bottom: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 75%, transparent);
 }
 
 .mavity-qm-title {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--foreground);
@@ -136,7 +137,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--secondary, #f3f4f6) 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 65%, transparent);
@@ -186,17 +187,17 @@
 .mavity-qm-pools {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .mavity-qm-pool {
-  padding: 10px 11px;
+  padding: 12px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--secondary, #f3f4f6) 55%, transparent);
   border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 70%, transparent);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .mavity-qm-pool.mavity-qm-active-pool {
@@ -275,7 +276,7 @@
 }
 
 .mavity-qm-calibrate {
-  padding: 10px 11px;
+  padding: 12px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--secondary, #f3f4f6) 45%, transparent);
   border: 1px dashed color-mix(in srgb, var(--border, #d1d5db) 85%, transparent);

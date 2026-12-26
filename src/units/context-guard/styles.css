@@ -62,23 +62,23 @@
 
 #mavity-context-panel {
   position: fixed;
-  right: 12px;
-  bottom: 44px;
+  right: 16px;
+  bottom: 48px;
   z-index: 2147483644;
   width: 396px;
-  max-height: calc(100vh - 68px);
+  max-height: calc(100vh - 72px);
   overflow-y: auto;
   border-radius: 14px;
   background: var(--mavity-surface-solid, var(--background, #ffffff));
   color: var(--foreground, #111827);
   border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 88%, transparent);
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
-  padding: 14px;
+  padding: 16px;
   font-family: inherit;
   font-size: 12px;
   display: none;
   flex-direction: column;
-  gap: 11px;
+  gap: 12px;
 }
 
 #mavity-context-panel.mavity-open {
@@ -90,14 +90,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 9px;
+  padding-bottom: 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 75%, transparent);
 }
 
 .mavity-cg-title {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--foreground);
@@ -214,8 +214,8 @@
 }
 
 .mavity-cg-metric {
-  padding: 8px 9px;
-  border-radius: 9px;
+  padding: 8px 12px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--secondary, #f3f4f6) 65%, transparent);
   border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 65%, transparent);
 }
@@ -226,7 +226,7 @@
 }
 
 .mavity-cg-metric-val {
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 13.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -234,8 +234,8 @@
 }
 
 .mavity-cg-advice {
-  padding: 9px 10px;
-  border-radius: 9px;
+  padding: 12px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--secondary, #f3f4f6) 55%, transparent);
   border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 70%, transparent);
   font-size: 11.5px;
@@ -312,20 +312,20 @@
 .mavity-cg-tpl-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .mavity-cg-tpl-item {
   text-align: left;
-  padding: 8px 10px;
-  border-radius: 9px;
+  padding: 12px;
+  border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 80%, transparent);
   background: color-mix(in srgb, var(--secondary, #f3f4f6) 55%, transparent);
   color: var(--foreground);
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 
