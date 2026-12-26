@@ -9,12 +9,24 @@
 const { MESSAGES } = require('./i18n.js');
 
 const DEFAULT_CONFIG = {
-  storageKey: 'mavity:quota-monitor:state:v2',
+  storageKey: 'mavity:quota-monitor:state:v3',
   bridgeUrl: 'http://127.0.0.1:37821',
   showFloatingButton: true,
   defaultTier: 'pro', // 'free' | 'pro' | 'ultra'
   pollIntervalMs: 2500
 };
+
+function detectAccountId() {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      const m = k.match(/^ag_quota_(?:known_tier_v1|token_cal_v2)_(acct_[a-zA-Z0-9]+)$/);
+      if (m) return m[1];
+    }
+  } catch (_) {}
+  return 'default';
+}
 
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -202,26 +214,33 @@ function parseNativeUsagePopover() {
 }
 
 /**
- * Also read any visible live 5H pool quota badge in the page (e.g. "5H 58%").
+ * Also read any visible live 5H / 7D pool quota badge in the page (e.g. "5H 94%  7D 59%").
  */
 function parseVisiblePoolBadge() {
   const btn = document.querySelector('button[aria-label*="Current pool quota"], [role="button"][aria-label*="Current pool quota"]');
   if (!btn) return null;
   const txt = (btn.textContent || '').trim();
-  const m = txt.match(/5H\s*(\d{1,3})%/i);
-  if (!m) return null;
-  return Math.max(0, Math.min(100, Number(m[1])));
+  const m5 = txt.match(/5H\s*(\d{1,3})%/i);
+  const m7 = txt.match(/7D\s*(\d{1,3})%/i);
+  if (!m5 && !m7) return null;
+  return {
+    pct5h: m5 ? Math.max(0, Math.min(100, Number(m5[1]))) : null,
+    pct7d: m7 ? Math.max(0, Math.min(100, Number(m7[1]))) : null
+  };
 }
 
 /**
- * Detect genuine quota-exhausted blocker banners (never matching Usage popover "Resets in").
+ * Detect genuine quota-exhausted blocker banners (never matching Usage popover or historical chat turns).
  */
 function parseNativeQuotaBlocker() {
+  const userMsgs = document.querySelectorAll('[data-testid="user-message"]');
+  const lastUserMsg = userMsgs.length > 0 ? userMsgs[userMsgs.length - 1] : null;
   const candidates = document.querySelectorAll('[role="alert"], [class*="banner"], div, p, span');
   for (let i = candidates.length - 1; i >= 0; i--) {
     const el = candidates[i];
     if (el.children.length > 3) continue;
     if (el.closest('[data-testid="user-message"], [data-testid="planner-response-text"], #mavity-quota-panel, #mavity-bottom-dock')) continue;
+    if (lastUserMsg && !(lastUserMsg.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
     const r = el.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
     const txt = (el.textContent || '').trim();
@@ -240,11 +259,18 @@ function mount(ctx) {
   const cfg = Object.assign({}, DEFAULT_CONFIG, ctx.config || {});
   const t = ctx.createTranslator(MESSAGES);
 
-  let state = createFreshState(cfg.defaultTier);
-  try {
-    const raw = localStorage.getItem(cfg.storageKey);
-    if (raw) state = normalizeState(JSON.parse(raw), cfg.defaultTier);
-  } catch (_) {}
+  let accountId = detectAccountId();
+  const getAcctStorageKey = () => cfg.storageKey + ':' + accountId;
+
+  function loadLocalForAccount() {
+    try {
+      const raw = localStorage.getItem(getAcctStorageKey());
+      if (raw) return normalizeState(JSON.parse(raw), cfg.defaultTier);
+    } catch (_) {}
+    return createFreshState(cfg.defaultTier);
+  }
+
+  let state = loadLocalForAccount();
 
   let panelOpen = false;
   let activeModel = detectActiveModelName();
@@ -254,11 +280,12 @@ function mount(ctx) {
   function persistState() {
     state.updatedAt = Date.now();
     try {
-      localStorage.setItem(cfg.storageKey, JSON.stringify(state));
+      localStorage.setItem(getAcctStorageKey(), JSON.stringify(state));
     } catch (_) {}
+    const targetAcct = accountId;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      fetch(cfg.bridgeUrl + '/api/quota/state', {
+      fetch(cfg.bridgeUrl + '/api/quota/state?account=' + encodeURIComponent(targetAcct), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(state)
@@ -266,21 +293,26 @@ function mount(ctx) {
     }, 500);
   }
 
-  // Hydrate from bridge (v2 schema only — ignores stale v1)
-  fetch(cfg.bridgeUrl + '/api/quota/state', { cache: 'no-cache' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((data) => {
-      if (data && data.ok && data.state && data.state.version === 2) {
-        const remote = normalizeState(data.state, cfg.defaultTier);
-        if ((remote.updatedAt || 0) > (state.updatedAt || 0)) {
-          state = remote;
-          try { localStorage.setItem(cfg.storageKey, JSON.stringify(state)); } catch (_) {}
-          updateFab();
-          if (panelOpen) renderPanel();
+  function hydrateFromBridge() {
+    const targetAcct = accountId;
+    fetch(cfg.bridgeUrl + '/api/quota/state?account=' + encodeURIComponent(targetAcct), { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (targetAcct !== accountId) return;
+        if (data && data.ok && data.state && data.state.version === 2) {
+          const remote = normalizeState(data.state, cfg.defaultTier);
+          if ((remote.updatedAt || 0) > (state.updatedAt || 0)) {
+            state = remote;
+            try { localStorage.setItem(getAcctStorageKey(), JSON.stringify(state)); } catch (_) {}
+            updateFab();
+            if (panelOpen) renderPanel();
+          }
         }
-      }
-    })
-    .catch(() => {});
+      })
+      .catch(() => {});
+  }
+
+  hydrateFromBridge();
 
   function setPoolRemainPct(poolKey, remainPct, resetMs) {
     const budget = (TIER_BUDGETS[state.tier] || TIER_BUDGETS.pro)[poolKey] || 100;
@@ -354,6 +386,15 @@ function mount(ctx) {
   }
 
   function sampleLiveUsage() {
+    // Detect account switch at runtime and swap to that account's isolated quota state
+    const detectedAcct = detectAccountId();
+    if (detectedAcct !== accountId) {
+      accountId = detectedAcct;
+      blockerActive = false;
+      state = loadLocalForAccount();
+      hydrateFromBridge();
+    }
+
     rolloverExpiredWindows();
 
     const detected = detectActiveModelName();
@@ -376,24 +417,32 @@ function mount(ctx) {
       state.syncedFromNativeAt = Date.now();
     }
 
-    // 2. Sync live 5H percentage from visible pool badge (e.g. "5H 58%")
-    const live5hPct = parseVisiblePoolBadge();
-    if (live5hPct !== null) {
-      if (setPoolRemainPct(activePoolKey, live5hPct, 0)) {
+    // 2. Sync live 5H & 7D percentages from visible pool badge (e.g. "5H 94%  7D 59%")
+    const liveBadge = parseVisiblePoolBadge();
+    const live5hPct = liveBadge ? liveBadge.pct5h : null;
+    if (liveBadge) {
+      if (liveBadge.pct5h !== null && setPoolRemainPct(activePoolKey, liveBadge.pct5h, 0)) {
+        stateChanged = true;
+      }
+      if (liveBadge.pct7d !== null && setPoolRemainPct(activePoolKey + 'Weekly', liveBadge.pct7d, 0)) {
         stateChanged = true;
       }
       state.syncedFromNativeAt = Date.now();
     }
 
-    // 3. Detect genuine quota exhaustion banner
-    const blocker = parseNativeQuotaBlocker();
-    if (blocker && blocker.blocked) {
-      blockerActive = true;
-      if (setPoolRemainPct(activePoolKey, 0, blocker.resetMs)) {
-        stateChanged = true;
-      }
-    } else {
+    // 3. Detect genuine quota exhaustion banner (never override a live >0% badge reading!)
+    if (live5hPct !== null && live5hPct > 0) {
       blockerActive = false;
+    } else {
+      const blocker = parseNativeQuotaBlocker();
+      if (blocker && blocker.blocked) {
+        blockerActive = true;
+        if (setPoolRemainPct(activePoolKey, 0, blocker.resetMs)) {
+          stateChanged = true;
+        }
+      } else {
+        blockerActive = false;
+      }
     }
 
     // 4. Track newly completed assistant turns for burn-rate calculation

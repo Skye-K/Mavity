@@ -1409,20 +1409,29 @@ function startLocalBridge(config = {}) {
         return res.end(JSON.stringify({ ok: true }));
       }
 
-      // --- Quota Monitor State Persistence (survives Antigravity random localhost port changes) ---
+      // --- Quota Monitor State Persistence (per-account, survives random localhost port changes) ---
       if (req.method === 'GET' && pathname === '/api/quota/state') {
-        const saved = readJsonSafe(path.join(DATA_DIR, 'quota-state.json'), null);
+        const acct = String(parsedUrl.searchParams.get('account') || 'default').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64) || 'default';
+        const store = readJsonSafe(path.join(DATA_DIR, 'quota-state.json'), null);
+        const saved = (store && store.accounts && store.accounts[acct]) ? store.accounts[acct] : null;
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
-        return res.end(JSON.stringify({ ok: true, state: saved }));
+        return res.end(JSON.stringify({ ok: true, account: acct, state: saved }));
       }
 
       if (req.method === 'POST' && pathname === '/api/quota/state') {
+        const acct = String(parsedUrl.searchParams.get('account') || 'default').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64) || 'default';
         const body = await readJsonBody(req);
         if (body && typeof body === 'object') {
-          writeJsonSafe(path.join(DATA_DIR, 'quota-state.json'), body);
+          const filePath = path.join(DATA_DIR, 'quota-state.json');
+          const store = readJsonSafe(filePath, {});
+          const nextStore = (store && typeof store === 'object' && store.accounts && typeof store.accounts === 'object')
+            ? store
+            : { accounts: {} };
+          nextStore.accounts[acct] = body;
+          writeJsonSafe(filePath, nextStore);
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: true }));
+        return res.end(JSON.stringify({ ok: true, account: acct }));
       }
 
       // --- Full Conversation Outline from Local Transcript (bypasses virtual-scroll DOM truncation) ---
