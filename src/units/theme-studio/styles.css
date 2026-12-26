@@ -138,8 +138,8 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
 .mavity-tp-seg {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
-  padding: 3px;
+  gap: 4px;
+  padding: 4px;
   border-radius: 8px;
   background: var(--muted, rgba(10, 10, 12, 0.05));
   border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
@@ -202,14 +202,14 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
 /* Theme Studio Popover Panel */
 #mavity-theme-panel {
   position: fixed;
-  right: 14px;
-  bottom: 46px;
+  right: 16px;
+  bottom: 48px;
   z-index: 2147483645;
   width: 336px;
   max-height: min(78vh, 620px);
   overflow-y: auto;
   border-radius: 14px;
-  padding: 14px;
+  padding: 16px;
   box-sizing: border-box;
   font-family: inherit;
   font-size: 12px;
@@ -233,8 +233,8 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.07));
 }
 
@@ -244,7 +244,7 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
   color: var(--foreground, #0a0a0c);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .mavity-tp-close {
@@ -266,29 +266,33 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
 }
 
 .mavity-tp-section {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+}
+
+.mavity-tp-section:last-child {
+  margin-bottom: 0;
 }
 
 .mavity-tp-section-label {
   font-size: 11px;
   font-weight: 600;
   color: var(--muted-foreground, #71717a);
-  margin-bottom: 7px;
+  margin-bottom: 8px;
   letter-spacing: 0.2px;
 }
 
 .mavity-tp-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 7px;
+  gap: 8px;
 }
 
 .mavity-tp-card {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 9px;
-  border-radius: 9px;
+  padding: 8px 12px;
+  border-radius: 10px;
   border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
   background: var(--muted, rgba(10, 10, 12, 0.03));
   color: var(--foreground, #0a0a0c);
@@ -330,7 +334,7 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
 .mavity-wp-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
+  gap: 8px;
 }
 
 .mavity-wp-tile {
@@ -373,7 +377,7 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
 
 .mavity-tp-row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   margin-top: 8px;
 }
 
