@@ -603,22 +603,45 @@ function mount(ctx) {
     try { st = store.getState(); } catch (_) { return map; }
     if (!st) return map;
 
+    const idToProjectName = new Map();
     const uriToProject = new Map();
     const projects = st.sidebarProjects && Array.isArray(st.sidebarProjects.projects)
       ? st.sidebarProjects.projects
       : [];
     for (const p of projects) {
-      if (!p || !p.name || !Array.isArray(p.folderUris)) continue;
-      for (const u of p.folderUris) {
-        const norm = normalizeFsUri(u);
-        if (norm) uriToProject.set(norm, p.name);
+      if (!p || !p.name) continue;
+      if (p.id) idToProjectName.set(p.id, p.name);
+      if (Array.isArray(p.folderUris)) {
+        for (const u of p.folderUris) {
+          const norm = normalizeFsUri(u);
+          // Preserve first (primary) project if multiple projects share the same folder URI
+          if (norm && !uriToProject.has(norm)) uriToProject.set(norm, p.name);
+        }
       }
     }
 
+    // 1. Authoritative exact mapping: st.trajectorySummaries.indexes.byProject (projectId -> cascadeIds)
+    const byProject = st.trajectorySummaries &&
+      st.trajectorySummaries.indexes &&
+      st.trajectorySummaries.indexes.byProject;
+    if (byProject && typeof byProject === 'object') {
+      const entries = byProject instanceof Map ? Array.from(byProject.entries()) : Object.entries(byProject);
+      for (const [pid, cids] of entries) {
+        const projName = idToProjectName.get(pid);
+        if (!projName) continue;
+        const list = Array.isArray(cids) ? cids : (cids instanceof Set ? Array.from(cids) : []);
+        for (const cid of list) {
+          if (cid && !map.has(cid)) map.set(cid, projName);
+        }
+      }
+    }
+
+    // 2. Fallback for any conversation not indexed in byProject: match by workspace folder URI
     const summaries = st.trajectorySummaries && st.trajectorySummaries.summaries;
     if (!summaries || typeof summaries !== 'object') return map;
 
     for (const [cid, sum] of Object.entries(summaries)) {
+      if (map.has(cid)) continue;
       if (!sum || !Array.isArray(sum.workspaces) || sum.workspaces.length === 0) continue;
       const rawUri = sum.workspaces[0] && sum.workspaces[0].workspaceFolderAbsoluteUri;
       if (!rawUri) continue;
@@ -627,7 +650,6 @@ function mount(ctx) {
 
       let projName = uriToProject.get(norm) || '';
       if (!projName) {
-        // Fallback: extract folder basename from workspace URI
         let decoded = rawUri;
         try { decoded = decodeURIComponent(rawUri); } catch (_) {}
         const parts = decoded.replace(/\\/g, '/').replace(/\/+$/, '').split('/').filter(Boolean);
