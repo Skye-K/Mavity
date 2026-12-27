@@ -209,6 +209,7 @@ class Injector {
     '__MAVITY_QUOTA__',
     '__MAVITY_CONTEXT__',
     '__MAVITY_GUARD__',
+    '__MAVITY_PROJECTS__',
     '__MAVITY_SPONSOR__'
   ];
 
@@ -224,6 +225,7 @@ class Injector {
     quota: { elId: 'mavity-quota-panel', globalName: '__MAVITY_QUOTA__' },
     context: { elId: 'mavity-context-panel', globalName: '__MAVITY_CONTEXT__' },
     guard: { elId: 'mavity-guard-panel', globalName: '__MAVITY_GUARD__' },
+    projects: { elId: 'mavity-projects-panel', globalName: '__MAVITY_PROJECTS__' },
     sponsor: { elId: 'mavity-sponsor-modal', globalName: '__MAVITY_SPONSOR__' }
   };
 
@@ -289,6 +291,7 @@ class Injector {
         else if (target.closest('#mavity-quota-fab')) closeOtherPanels('__MAVITY_QUOTA__');
         else if (target.closest('#mavity-ctx-fab')) closeOtherPanels('__MAVITY_CONTEXT__');
         else if (target.closest('#mavity-guard-fab')) closeOtherPanels('__MAVITY_GUARD__');
+        else if (target.closest('#mavity-projects-fab')) closeOtherPanels('__MAVITY_PROJECTS__');
       }, true);
       (document.body || document.documentElement).appendChild(dock);
     }

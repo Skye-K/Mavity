@@ -31,6 +31,7 @@
     "quota-monitor",
     "context-guard",
     "auto-guard",
+    "projects-hub",
     "sponsor",
     "control-center"
   ],
@@ -159,6 +160,11 @@
       "storageKey": "mavity:auto-guard:state",
       "showFloatingButton": true,
       "pollIntervalMs": 900
+    },
+    "projects-hub": {
+      "enabled": true,
+      "bridgeUrl": "http://127.0.0.1:37821",
+      "showFloatingButton": true
     },
     "sponsor": {
       "enabled": true,

@@ -629,7 +629,9 @@ function mount(ctx) {
       for (const [pid, cids] of entries) {
         const projName = idToProjectName.get(pid);
         if (!projName) continue;
-        const list = Array.isArray(cids) ? cids : (cids instanceof Set ? Array.from(cids) : []);
+        const list = Array.isArray(cids)
+          ? cids
+          : (cids instanceof Set ? Array.from(cids) : (cids && typeof cids === 'object' ? Object.keys(cids) : []));
         for (const cid of list) {
           if (cid && !map.has(cid)) map.set(cid, projName);
         }
