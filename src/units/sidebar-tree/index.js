@@ -860,6 +860,7 @@ function mount(ctx) {
 
       const projectsHeader = classified[projectsSectionIdx];
       let cursorY = projectsHeader.nativeY + projectsHeader.height;
+      let pinnedDeltaY = 0;
       const fragment = document.createDocumentFragment();
 
       // Lay out Pinned conversations grouped by Project folders (matching Projects view hierarchy)
@@ -905,7 +906,17 @@ function mount(ctx) {
 
         // Position the "Projects" section header right below the Pinned section
         setRowPosition(projectsHeader.el, cursorY, '');
+        pinnedDeltaY = cursorY - projectsHeader.nativeY;
         cursorY += projectsHeader.height;
+      }
+
+      // Preserve virtualizer offset when rows between Projects header and first mounted child are unmounted offscreen
+      const firstContentRow = leadingOrphans[0] || (projectBlocks[0] && projectBlocks[0].header) || null;
+      if (firstContentRow) {
+        const expectedFirstY = firstContentRow.nativeY + pinnedDeltaY;
+        if (expectedFirstY > cursorY) {
+          cursorY = expectedFirstY;
+        }
       }
 
       // Lay out any leading orphan rows (if virtual scroll started mid-project)
