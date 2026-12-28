@@ -88,15 +88,34 @@ function getActiveConvId() {
 }
 
 /**
- * Scan the visible sidebar Projects list to get real per-project conversation counts.
+ * Read real per-project conversation counts directly from Antigravity's Redux store
+ * (immune to sidebar virtual-scroll truncation), falling back to DOM scan if store is unavailable.
  */
 function scanSidebarProjectCounts() {
+  const counts = {};
+  const st = window.__MAVITY__ && typeof window.__MAVITY__.getHostState === 'function'
+    ? window.__MAVITY__.getHostState()
+    : null;
+  if (st && st.sidebarProjects && Array.isArray(st.sidebarProjects.projects)) {
+    const byProject = st.trajectorySummaries &&
+      st.trajectorySummaries.indexes &&
+      st.trajectorySummaries.indexes.byProject;
+    for (const p of st.sidebarProjects.projects) {
+      if (!p || !p.id || !p.name || p.id === 'outside-of-project' || p.id === 'default-cli-project') continue;
+      const entry = byProject ? (byProject instanceof Map ? byProject.get(p.id) : byProject[p.id]) : null;
+      const cnt = !entry
+        ? 0
+        : (Array.isArray(entry) ? entry.length : (entry instanceof Set || entry instanceof Map ? entry.size : (typeof entry === 'object' ? Object.keys(entry).length : 0)));
+      if (cnt > 0) counts[p.name] = cnt;
+    }
+    if (Object.keys(counts).length > 0) return counts;
+  }
+
   const sc = document.querySelector('[data-testid="conversation-list-sidebar"]');
-  if (!sc || !sc.firstElementChild) return {};
+  if (!sc || !sc.firstElementChild) return counts;
   const rows = Array.from(sc.firstElementChild.querySelectorAll(':scope > div[data-index]:not([data-mavity-node="true"])'));
   rows.sort((a, b) => Number(a.getAttribute('data-index')) - Number(b.getAttribute('data-index')));
 
-  const counts = {};
   let currentProj = null;
   for (const r of rows) {
     const ph = r.querySelector('[data-testid="project-header"]');

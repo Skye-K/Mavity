@@ -922,6 +922,13 @@ function mount(ctx) {
     if (convView) layoutObserver.observe(convView);
   }
   document.body.appendChild(dock);
+  let storeDebounceTimer = null;
+  const unsubStore = typeof ctx.subscribeHostStore === 'function'
+    ? ctx.subscribeHostStore(() => {
+        clearTimeout(storeDebounceTimer);
+        storeDebounceTimer = setTimeout(pollAndUpdate, 140);
+      })
+    : () => {};
   const pollTimer = setInterval(pollAndUpdate, cfg.pollIntervalMs);
   const rotateTimer = setInterval(() => {
     if (autoRotate && !expanded) {
@@ -945,6 +952,8 @@ function mount(ctx) {
       clearInterval(pollTimer);
       clearInterval(rotateTimer);
       clearTimeout(bumpTimer);
+      clearTimeout(storeDebounceTimer);
+      try { unsubStore(); } catch (_) {}
       demoTimers.forEach(clearTimeout);
       window.removeEventListener('resize', updateAnchorPosition);
       if (layoutObserver) layoutObserver.disconnect();

@@ -499,6 +499,51 @@ class Injector {
     removeStyle('mavity-badge');
   }
 
+  let cachedHostReduxStore = null;
+
+  function findHostReduxStore() {
+    if (cachedHostReduxStore && typeof cachedHostReduxStore.getState === 'function') {
+      return cachedHostReduxStore;
+    }
+    const anchor =
+      document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id]') ||
+      document.querySelector('[data-testid="conversation-list-sidebar"]') ||
+      document.getElementById('root');
+    if (!anchor) return null;
+    const fk = Object.keys(anchor).find((k) => k.startsWith('__reactFiber$'));
+    if (!fk) return null;
+    let cur = anchor[fk];
+    for (let d = 0; d < 32 && cur; d++, cur = cur.return) {
+      let dep = cur.dependencies && cur.dependencies.firstContext;
+      while (dep) {
+        const val = dep.memoizedValue;
+        if (val && val.store && typeof val.store.getState === 'function') {
+          cachedHostReduxStore = val.store;
+          return cachedHostReduxStore;
+        }
+        dep = dep.next;
+      }
+    }
+    return null;
+  }
+
+  function getHostState() {
+    const store = findHostReduxStore();
+    if (!store) return null;
+    try { return store.getState(); } catch (_) { return null; }
+  }
+
+  function subscribeHostStore(listener) {
+    if (typeof listener !== 'function') return () => {};
+    const store = findHostReduxStore();
+    if (!store || typeof store.subscribe !== 'function') return () => {};
+    try {
+      return store.subscribe(listener);
+    } catch (_) {
+      return () => {};
+    }
+  }
+
   function createUnitContext(entry) {
     return {
       name: entry.name,
@@ -507,6 +552,8 @@ class Injector {
       createTranslator,
       icon: renderIcon,
       getDock,
+      getHostState,
+      subscribeHostStore,
       log: (...args) => log('[' + entry.name + ']', ...args),
       debug: (...args) => debugLog('[' + entry.name + ']', ...args),
       injectStyle: (cssText) => injectStyle('unit-' + entry.name, cssText),
@@ -542,6 +589,8 @@ class Injector {
     icon: renderIcon,
     listIcons: () => Object.keys(ICON_PATHS),
     logs: () => browserLogRing.slice(),
+    getHostState,
+    subscribeHostStore,
     closeOtherPanels,
     attachBackToControlCenter,
 
