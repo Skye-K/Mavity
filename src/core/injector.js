@@ -70,7 +70,13 @@ class Injector {
     try {
       const raw = localStorage.getItem(DISABLED_UNITS_KEY);
       const arr = raw ? JSON.parse(raw) : [];
-      return new Set(Array.isArray(arr) ? arr : []);
+      if (!Array.isArray(arr)) return new Set();
+      // Self-heal if an older runtime accidentally persisted disableAll() across almost all units
+      if (arr.length >= 12) {
+        localStorage.removeItem(DISABLED_UNITS_KEY);
+        return new Set();
+      }
+      return new Set(arr);
     } catch (_) {
       return new Set();
     }
@@ -461,15 +467,11 @@ class Injector {
     badge.title = 'Mavity Active — Click to toggle all units';
     badge.innerHTML = '<span class="mavity-dot"></span><span class="mavity-label">Mavity</span>';
     badge.addEventListener('click', () => {
+      if (!window.__MAVITY_CONTROL_CENTER__ && registry.has('control-center')) {
+        api.enable('control-center');
+      }
       if (window.__MAVITY_CONTROL_CENTER__ && typeof window.__MAVITY_CONTROL_CENTER__.toggle === 'function') {
         window.__MAVITY_CONTROL_CENTER__.toggle();
-        return;
-      }
-      const anyActive = Array.from(registry.values()).some((u) => u.active);
-      if (anyActive) {
-        api.disableAll();
-      } else {
-        api.enableAll();
       }
     });
     getDock().appendChild(badge);
@@ -688,7 +690,7 @@ class Injector {
 
     disableAll() {
       for (const name of registry.keys()) {
-        this.disable(name);
+        this.disable(name, false);
       }
     },
 
