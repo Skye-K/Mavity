@@ -79,6 +79,28 @@ function openInAntigravityNative(localPath) {
 }
 
 function detectFileUriHint() {
+  // 1. Authoritative workspace URI from Antigravity Redux store (exact folder path, zero guessing!)
+  const st = window.__MAVITY__ && typeof window.__MAVITY__.getHostState === 'function'
+    ? window.__MAVITY__.getHostState()
+    : null;
+  if (st) {
+    const cid = (st.conversation && st.conversation.convoState && st.conversation.convoState.cascadeId) ||
+      ((location.pathname || '').match(/\/c\/([a-f0-9-]+)/i) || [])[1] || '';
+    const sum = cid && st.trajectorySummaries && st.trajectorySummaries.summaries && st.trajectorySummaries.summaries[cid];
+    const wsUri = sum && Array.isArray(sum.workspaces) && sum.workspaces[0] && sum.workspaces[0].workspaceFolderAbsoluteUri;
+    if (wsUri) return wsUri;
+
+    try {
+      const pid = new URLSearchParams(location.search).get('project');
+      if (pid && st.sidebarProjects && Array.isArray(st.sidebarProjects.projects)) {
+        const proj = st.sidebarProjects.projects.find((p) => p && p.id === pid);
+        if (proj && Array.isArray(proj.folderUris) && proj.folderUris[0]) {
+          return proj.folderUris[0];
+        }
+      }
+    } catch (_) {}
+  }
+
   const el = document.querySelector('bdi.context-scope-mention [data-uri^="file:"], a[href^="file:"]');
   return el ? (el.getAttribute('data-uri') || el.getAttribute('href') || '') : '';
 }

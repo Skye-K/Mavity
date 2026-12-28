@@ -8,7 +8,7 @@
 
 const SELECTORS = {
   scrollContainer: '[data-testid="conversation-list-sidebar"], [data-sidebar-scroll-container="true"]',
-  sectionHeader: '[data-testid="section-header"]',
+  sectionHeader: '[data-testid="section-header"], [data-testid="pinned-section-header"]',
   mainSectionHeader: '[data-testid="section-header"][data-section-id="main-section-header"]',
   projectHeader: '[data-testid="project-header"]',
   projectHeaderName: '[data-testid="project-header-name"]',
@@ -94,13 +94,17 @@ function classifyRow(rowEl) {
 
   const sectionHeader = rowEl.querySelector(SELECTORS.sectionHeader);
   if (sectionHeader) {
+    const isPinnedHdr =
+      Boolean(rowEl.querySelector('[data-testid="pinned-section-header"]')) ||
+      sectionHeader.getAttribute('data-testid') === 'pinned-section-header' ||
+      /pinned/i.test(sectionHeader.getAttribute('data-section-id') || '');
     return {
       type: 'section',
       el: rowEl,
       index,
       nativeY,
       height,
-      sectionId: sectionHeader.getAttribute('data-section-id') || '',
+      sectionId: isPinnedHdr ? 'pinned-section-header' : (sectionHeader.getAttribute('data-section-id') || ''),
       sectionTitle: (sectionHeader.getAttribute('data-title') || sectionHeader.textContent || '').trim()
     };
   }

@@ -15,6 +15,7 @@ function mount(ctx) {
   let panelOpen = false;
   let diagExpanded = false;
   let cachedDiag = { online: false, header: '', lines: [] };
+  let cachedUpd = { loading: false, ok: false, hasUpdate: false, latestVersion: '', releaseUrl: '', error: '', applying: false, doneMsg: '' };
 
   const BRIDGE_URL = 'http://127.0.0.1:37821';
 
@@ -100,6 +101,83 @@ function mount(ctx) {
     }
   }
 
+  function updateUpdUI() {
+    const dot = panel.querySelector('.mavity-cc-upd-dot');
+    const text = panel.querySelector('.mavity-cc-upd-text');
+    const actions = panel.querySelector('.mavity-cc-upd-actions');
+    if (!dot || !text || !actions) return;
+
+    const curVer = (window.__MAVITY__ && window.__MAVITY__.version) || '';
+    dot.classList.remove('mavity-ok', 'mavity-warn');
+
+    if (cachedUpd.applying) {
+      dot.classList.add('mavity-warn');
+      text.textContent = t('updApplying');
+    } else if (cachedUpd.doneMsg) {
+      dot.classList.add('mavity-ok');
+      text.textContent = cachedUpd.doneMsg;
+    } else if (cachedUpd.loading) {
+      text.textContent = t('updChecking');
+    } else if (!cachedUpd.ok) {
+      text.textContent = cachedUpd.error || t('updOffline');
+    } else if (cachedUpd.hasUpdate) {
+      dot.classList.add('mavity-warn');
+      text.textContent = t('updAvailable', cachedUpd.latestVersion);
+    } else {
+      dot.classList.add('mavity-ok');
+      text.textContent = t('updLatest', cachedUpd.currentVersion || curVer);
+    }
+
+    let btnsHtml = '';
+    if (cachedUpd.hasUpdate && !cachedUpd.doneMsg) {
+      btnsHtml +=
+        '<button type="button" class="mavity-cc-diag-btn mavity-cc-upd-primary" data-action="apply-update"' + (cachedUpd.applying ? ' disabled' : '') + '>' +
+          ctx.icon('download', { size: 13 }) + '<span>' + (cachedUpd.applying ? t('updApplying') : t('updApplyBtn')) + '</span>' +
+        '</button>';
+      if (cachedUpd.releaseUrl) {
+        btnsHtml +=
+          '<a class="mavity-cc-diag-btn mavity-cc-upd-link" href="' + escapeHtml(cachedUpd.releaseUrl) + '" target="_blank" rel="noopener noreferrer">' +
+            ctx.icon('external-link', { size: 12 }) + '<span>' + t('updNotesBtn') + '</span>' +
+          '</a>';
+      }
+    } else {
+      btnsHtml =
+        '<button type="button" class="mavity-cc-diag-btn" data-action="check-update"' + (cachedUpd.loading ? ' disabled' : '') + '>' +
+          ctx.icon('refresh', { size: 12 }) + '<span>' + t('updCheckBtn') + '</span>' +
+        '</button>';
+    }
+    actions.innerHTML = btnsHtml;
+  }
+
+  function refreshUpdateStatus(force) {
+    if (!window.__MAVITY__ || !window.__MAVITY__.config || window.__MAVITY__.config.autoUpdate === false) return;
+    cachedUpd.loading = true;
+    cachedUpd.error = '';
+    if (panelOpen) updateUpdUI();
+    fetch(BRIDGE_URL + '/api/update/check' + (force ? '?force=1' : ''), { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        cachedUpd.loading = false;
+        if (data && data.ok && !data.disabled) {
+          cachedUpd.ok = true;
+          cachedUpd.currentVersion = data.currentVersion || '';
+          cachedUpd.latestVersion = data.latestVersion || '';
+          cachedUpd.hasUpdate = Boolean(data.hasUpdate);
+          cachedUpd.releaseUrl = data.releaseUrl || '';
+          cachedUpd.error = '';
+        } else {
+          cachedUpd.ok = false;
+          cachedUpd.error = (data && data.error) || '';
+        }
+        if (panelOpen) updateUpdUI();
+      })
+      .catch(() => {
+        cachedUpd.loading = false;
+        cachedUpd.ok = false;
+        if (panelOpen) updateUpdUI();
+      });
+  }
+
   function refreshDiagnostics() {
     fetch(BRIDGE_URL + '/api/logs/recent?lines=120')
       .then((r) => (r.ok ? r.json() : null))
@@ -136,6 +214,8 @@ function mount(ctx) {
     const units = mavity.list().filter((u) => u.name !== 'control-center' && u.name !== 'sponsor');
     const sponsorCfg = mavity.getUnitConfig('sponsor') || {};
     const sponsorVisible = sponsorCfg.enabled !== false && Boolean(window.__MAVITY_SPONSOR__);
+    const vaultVisible = Boolean(window.__MAVITY_VAULT__);
+    const autoUpdateVisible = Boolean(mavity.config && mavity.config.autoUpdate !== false);
     const unitRowsHtml = units.map((u) => {
       const labelKey = 'unit.' + u.name;
       const descKey = 'unit.' + u.name + '.desc';
@@ -162,8 +242,24 @@ function mount(ctx) {
     const diDesktopMode = diCfg.desktopMode || 'background';
     const locSetting = getSavedLocaleSetting();
 
-    const opt = (val, cur, label) =>
-      '<option value="' + val + '"' + (val === cur ? ' selected' : '') + '>' + label + '</option>';
+    const renderDropdown = (cfgKey, curVal, items) => {
+      const active = items.find((it) => it.val === curVal) || items[0];
+      const menuHtml = items.map((it) =>
+        '<button type="button" class="mavity-cc-dd-item' + (it.val === curVal ? ' mavity-selected' : '') + '" data-cc-dd-key="' + cfgKey + '" data-cc-dd-val="' + it.val + '">' +
+          '<span>' + it.label + '</span>' +
+          (it.val === curVal ? ctx.icon('check', { size: 12 }) : '') +
+        '</button>'
+      ).join('');
+      return (
+        '<div class="mavity-cc-dd" data-cc-dd="' + cfgKey + '">' +
+          '<button type="button" class="mavity-cc-dd-trigger" data-cc-dd-trigger="' + cfgKey + '">' +
+            '<span>' + active.label + '</span>' +
+            '<span class="mavity-cc-dd-arrow">' + ctx.icon('chevron-down', { size: 12 }) + '</span>' +
+          '</button>' +
+          '<div class="mavity-cc-dd-menu">' + menuHtml + '</div>' +
+        '</div>'
+      );
+    };
 
     panel.innerHTML =
       '<div class="mavity-cc-header">' +
@@ -180,6 +276,13 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-quick-btn" data-quick="calendar">' + ctx.icon('calendar', { size: 15 }) + '<span>' + t('openCalendar') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="files">' + ctx.icon('folder-open', { size: 15 }) + '<span>' + t('openFiles') + '</span></button>' +
           '<button type="button" class="mavity-cc-quick-btn" data-quick="stats">' + ctx.icon('bar-chart', { size: 15 }) + '<span>' + t('openStats') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="quota">' + ctx.icon('gauge', { size: 15 }) + '<span>' + t('openQuota') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="context">' + ctx.icon('shield', { size: 15 }) + '<span>' + t('openContext') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="guard">' + ctx.icon('shield-check', { size: 15 }) + '<span>' + t('openGuard') + '</span></button>' +
+          '<button type="button" class="mavity-cc-quick-btn" data-quick="projects">' + ctx.icon('folder', { size: 15 }) + '<span>' + t('openProjects') + '</span></button>' +
+          (vaultVisible
+            ? '<button type="button" class="mavity-cc-quick-btn" data-quick="vault">' + ctx.icon('key', { size: 15 }) + '<span>' + t('openVault') + '</span></button>'
+            : '') +
           (sponsorVisible
             ? '<button type="button" class="mavity-cc-quick-btn" data-quick="sponsor"><span style="color:#ef4444;display:inline-flex">' + ctx.icon('heart', { size: 15 }) + '</span><span>' + t('openSponsor') + '</span></button>'
             : '') +
@@ -193,30 +296,30 @@ function mount(ctx) {
         '<div class="mavity-cc-label">' + t('sidebarSettings') + '</div>' +
         '<div class="mavity-cc-field">' +
           '<span>' + t('folderPosition') + '</span>' +
-          '<select class="mavity-cc-select" data-st-cfg="folderPosition">' +
-            opt('top', fPos, t('posTop')) +
-            opt('bottom', fPos, t('posBottom')) +
-            opt('inline', fPos, t('posInline')) +
-          '</select>' +
+          renderDropdown('folderPosition', fPos, [
+            { val: 'top', label: t('posTop') },
+            { val: 'bottom', label: t('posBottom') },
+            { val: 'inline', label: t('posInline') }
+          ]) +
         '</div>' +
         '<div class="mavity-cc-field">' +
           '<span>' + t('folderSort') + '</span>' +
-          '<select class="mavity-cc-select" data-st-cfg="folderSort">' +
-            opt('recent', fSort, t('sortRecent')) +
-            opt('oldest', fSort, t('sortOldest')) +
-            opt('name-asc', fSort, t('sortNameAsc')) +
-            opt('name-desc', fSort, t('sortNameDesc')) +
-            opt('count-desc', fSort, t('sortCountDesc')) +
-          '</select>' +
+          renderDropdown('folderSort', fSort, [
+            { val: 'recent', label: t('sortRecent') },
+            { val: 'oldest', label: t('sortOldest') },
+            { val: 'name-asc', label: t('sortNameAsc') },
+            { val: 'name-desc', label: t('sortNameDesc') },
+            { val: 'count-desc', label: t('sortCountDesc') }
+          ]) +
         '</div>' +
         '<div class="mavity-cc-field">' +
           '<span>' + t('itemSort') + '</span>' +
-          '<select class="mavity-cc-select" data-st-cfg="folderItemSort">' +
-            opt('recent', iSort, t('sortRecent')) +
-            opt('oldest', iSort, t('sortOldest')) +
-            opt('name-asc', iSort, t('sortNameAsc')) +
-            opt('name-desc', iSort, t('sortNameDesc')) +
-          '</select>' +
+          renderDropdown('folderItemSort', iSort, [
+            { val: 'recent', label: t('sortRecent') },
+            { val: 'oldest', label: t('sortOldest') },
+            { val: 'name-asc', label: t('sortNameAsc') },
+            { val: 'name-desc', label: t('sortNameDesc') }
+          ]) +
         '</div>' +
       '</div>' +
       '<div class="mavity-cc-section">' +
@@ -254,6 +357,20 @@ function mount(ctx) {
           '<button type="button" class="mavity-cc-seg-btn' + (locSetting === 'zh' ? ' mavity-active' : '') + '" data-locale="zh">' + t('langZh') + '</button>' +
         '</div>' +
       '</div>' +
+      (autoUpdateVisible
+        ? '<div class="mavity-cc-section">' +
+            '<div class="mavity-cc-label">' + t('updSection') + '</div>' +
+            '<div class="mavity-cc-diag-card">' +
+              '<div class="mavity-cc-diag-header">' +
+                '<div class="mavity-cc-diag-status">' +
+                  '<span class="mavity-cc-diag-dot mavity-cc-upd-dot"></span>' +
+                  '<span class="mavity-cc-diag-status-text mavity-cc-upd-text">' + t('updChecking') + '</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="mavity-cc-upd-actions"></div>' +
+            '</div>' +
+          '</div>'
+        : '') +
       '<div class="mavity-cc-section">' +
         '<div class="mavity-cc-label">' + t('diagSection') + '</div>' +
         '<div class="mavity-cc-diag-card">' +
@@ -290,11 +407,36 @@ function mount(ctx) {
     if (panelOpen) {
       renderPanel();
       updateDiagUI();
+      updateUpdUI();
       refreshDiagnostics();
+      refreshUpdateStatus(false);
     }
   }
 
   panel.addEventListener('click', (ev) => {
+    const ddItem = ev.target.closest('[data-cc-dd-key]');
+    if (ddItem) {
+      const key = ddItem.getAttribute('data-cc-dd-key');
+      const val = ddItem.getAttribute('data-cc-dd-val');
+      window.__MAVITY__.updateUnitConfig('sidebar-tree', { [key]: val });
+      renderPanel();
+      updateDiagUI();
+      return;
+    }
+
+    const ddTrigger = ev.target.closest('[data-cc-dd-trigger]');
+    if (ddTrigger) {
+      const wrap = ddTrigger.closest('.mavity-cc-dd');
+      const wasOpen = wrap && wrap.classList.contains('mavity-dd-open');
+      panel.querySelectorAll('.mavity-cc-dd.mavity-dd-open').forEach((el) => el.classList.remove('mavity-dd-open'));
+      if (wrap && !wasOpen) wrap.classList.add('mavity-dd-open');
+      return;
+    }
+
+    if (!ev.target.closest('.mavity-cc-dd')) {
+      panel.querySelectorAll('.mavity-cc-dd.mavity-dd-open').forEach((el) => el.classList.remove('mavity-dd-open'));
+    }
+
     const closeBtn = ev.target.closest('[data-action="close"]');
     if (closeBtn) {
       setOpen(false);
@@ -306,6 +448,39 @@ function mount(ctx) {
       setOpen(false);
       if (!window.__MAVITY_ISLAND__) window.__MAVITY__.enable('dynamic-island');
       if (window.__MAVITY_ISLAND__) window.__MAVITY_ISLAND__.demo();
+      return;
+    }
+
+    const checkUpdBtn = ev.target.closest('[data-action="check-update"]');
+    if (checkUpdBtn) {
+      refreshUpdateStatus(true);
+      return;
+    }
+
+    const applyUpdBtn = ev.target.closest('[data-action="apply-update"]');
+    if (applyUpdBtn) {
+      if (cachedUpd.applying) return;
+      cachedUpd.applying = true;
+      cachedUpd.error = '';
+      updateUpdUI();
+      fetch(BRIDGE_URL + '/api/update/apply', { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+          cachedUpd.applying = false;
+          if (data && data.ok) {
+            cachedUpd.hasUpdate = false;
+            cachedUpd.doneMsg = t('updDone', data.afterVersion || cachedUpd.latestVersion);
+          } else {
+            cachedUpd.ok = false;
+            cachedUpd.error = (data && data.error) || 'Update failed';
+          }
+          if (panelOpen) updateUpdUI();
+        })
+        .catch(() => {
+          cachedUpd.applying = false;
+          cachedUpd.ok = false;
+          if (panelOpen) updateUpdUI();
+        });
       return;
     }
 
@@ -406,6 +581,9 @@ function mount(ctx) {
     if (quickBtn) {
       ev.stopPropagation();
       const action = quickBtn.getAttribute('data-quick');
+      if (window.__MAVITY__ && typeof window.__MAVITY__.closeOtherPanels === 'function') {
+        window.__MAVITY__.closeOtherPanels('');
+      }
       setOpen(false);
       if (action === 'theme') {
         if (!window.__MAVITY_THEME__) window.__MAVITY__.enable('theme-studio');
@@ -428,8 +606,26 @@ function mount(ctx) {
       } else if (action === 'stats') {
         if (!window.__MAVITY_STATS__) window.__MAVITY__.enable('usage-dashboard');
         if (window.__MAVITY_STATS__) window.__MAVITY_STATS__.open();
+      } else if (action === 'quota') {
+        if (!window.__MAVITY_QUOTA__) window.__MAVITY__.enable('quota-monitor');
+        if (window.__MAVITY_QUOTA__) window.__MAVITY_QUOTA__.open();
+      } else if (action === 'context') {
+        if (!window.__MAVITY_CONTEXT__) window.__MAVITY__.enable('context-guard');
+        if (window.__MAVITY_CONTEXT__) window.__MAVITY_CONTEXT__.open();
+      } else if (action === 'guard') {
+        if (!window.__MAVITY_GUARD__) window.__MAVITY__.enable('auto-guard');
+        if (window.__MAVITY_GUARD__) window.__MAVITY_GUARD__.open();
+      } else if (action === 'projects') {
+        if (!window.__MAVITY_PROJECTS__) window.__MAVITY__.enable('projects-hub');
+        if (window.__MAVITY_PROJECTS__) window.__MAVITY_PROJECTS__.open();
+      } else if (action === 'vault') {
+        if (!window.__MAVITY_VAULT__) window.__MAVITY__.enable('browser-vault');
+        if (window.__MAVITY_VAULT__) window.__MAVITY_VAULT__.open();
       } else if (action === 'sponsor') {
         if (window.__MAVITY_SPONSOR__) window.__MAVITY_SPONSOR__.open();
+      }
+      if (window.__MAVITY__ && typeof window.__MAVITY__.attachBackToControlCenter === 'function') {
+        window.__MAVITY__.attachBackToControlCenter(action);
       }
       return;
     }

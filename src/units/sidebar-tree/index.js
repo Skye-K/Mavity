@@ -12,6 +12,7 @@ const DEFAULT_CONFIG = {
   debounceMs: 100,
   storageKey: 'mavity:sidebar-tree:collapsed',
   bindingsStorageKey: 'mavity:sidebar-tree:bindings',
+  projectPrefsStorageKey: 'mavity:sidebar-tree:project-prefs',
   defaultCollapsed: false,
   projectSeparators: ['-', '/', '_'],
   conversationPrefixPatterns: [
@@ -22,7 +23,10 @@ const DEFAULT_CONFIG = {
   enableProjectGrouping: true,
   enableConversationGrouping: true,
   enableMentionGrouping: true,
+  enablePinnedProjectGrouping: true,
   minExplicitGroupSize: 1,
+  minMentionGroupSize: 2,
+  minProjectConvsForAutoSubfolders: 3,
   minSeparatorGroupSize: 2,
   folderPosition: 'top',     // 'top' | 'bottom' | 'inline'
   folderSort: 'recent',      // 'recent' | 'oldest' | 'name-asc' | 'name-desc' | 'count-desc'
@@ -181,6 +185,7 @@ function mount(ctx) {
 
   let collapsedMap = loadCollapsedState(cfg.storageKey);
   let bindingsMap = loadCollapsedState(cfg.bindingsStorageKey);
+  let projectPrefsMap = loadCollapsedState(cfg.projectPrefsStorageKey);
   // Auto-prune noisy hidden/code folder bindings (e.g. .agents, scripts, src)
   let pruned = false;
   for (const k of Object.keys(bindingsMap)) {
@@ -253,12 +258,67 @@ function mount(ctx) {
     return arr;
   }
 
+  function getProjectPref(projectLabel) {
+    const key = String(projectLabel || '').trim();
+    const val = key ? projectPrefsMap[key] : null;
+    return val === 'on' || val === 'off' ? val : 'auto';
+  }
+
+  function cycleProjectPref(projectLabel) {
+    const key = String(projectLabel || '').trim();
+    if (!key) return;
+    const cur = getProjectPref(key);
+    const next = cur === 'auto' ? 'on' : (cur === 'on' ? 'off' : 'auto');
+    if (next === 'auto') {
+      delete projectPrefsMap[key];
+    } else {
+      projectPrefsMap[key] = next;
+    }
+    saveCollapsedState(cfg.projectPrefsStorageKey, projectPrefsMap);
+    applyTree();
+  }
+
+  function createProjectPrefButton(projectLabel, headerY, headerH) {
+    const pref = getProjectPref(projectLabel);
+    const isZh = ctx.locale === 'zh';
+    const tip = pref === 'on'
+      ? (isZh ? '二级目录：已常开（点击切换为关闭）' : 'Subfolders: Always On (click to turn Off)')
+      : (pref === 'off'
+          ? (isZh ? '二级目录：已关闭（点击恢复智能模式）' : 'Subfolders: Off (click for Smart Auto)')
+          : (isZh ? '二级目录：智能模式（≥2条自动归类 · 点击切换为常开）' : 'Subfolders: Smart Auto (≥2 chats · click for Always On)'));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mavity-proj-tree-btn' + (pref === 'on' ? ' mavity-pref-on' : (pref === 'off' ? ' mavity-pref-off' : ''));
+    btn.setAttribute('data-mavity-node', 'true');
+    btn.setAttribute('data-mavity-proj-pref', pref);
+    btn.title = tip;
+    const btnY = Math.round(headerY + Math.max(0, (headerH - 22) / 2));
+    btn.style.setProperty('--mavity-y', btnY + 'px');
+    btn.innerHTML = ctx.icon('layers', { size: 12 });
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cycleProjectPref(projectLabel);
+    });
+    return btn;
+  }
+
   /**
    * Build conversation-level subgroups inside a single project block.
+   * Combines:
+   * - Smart Auto threshold: explicit [Tag]/《Book》 prefixes group at >=1;
+   *   @mention auto-folders require >=2 chats in the same folder AND >=3 chats in the project
+   *   so single-chat standalone projects never get redundant "(1)" subfolders.
+   * - Per-project toggle ('auto' | 'on' | 'off') stored in projectPrefsMap.
    */
   function buildConversationNodes(projectBlock) {
     const convs = projectBlock.conversations;
     if (!cfg.enableConversationGrouping || convs.length === 0) {
+      return convs.map((c) => ({ kind: 'conv', row: c }));
+    }
+
+    const pref = getProjectPref(projectBlock.projectLabel);
+    if (pref === 'off') {
       return convs.map((c) => ({ kind: 'conv', row: c }));
     }
 
@@ -268,7 +328,8 @@ function mount(ctx) {
         parsed = {
           group: bindingsMap[c.cascadeId],
           rest: c.title,
-          explicit: true
+          explicit: false,
+          fromMention: true
         };
       }
       return { row: c, parsed };
@@ -277,11 +338,13 @@ function mount(ctx) {
     // Count occurrences per group key
     const groupCounts = new Map();
     const groupExplicit = new Map();
+    const groupFromMention = new Map();
     for (const item of parsedList) {
       if (!item.parsed) continue;
       const g = item.parsed.group;
       groupCounts.set(g, (groupCounts.get(g) || 0) + 1);
       if (item.parsed.explicit) groupExplicit.set(g, true);
+      if (item.parsed.fromMention) groupFromMention.set(g, true);
     }
 
     // Group conversations while preserving first-seen order
@@ -293,12 +356,24 @@ function mount(ctx) {
     for (const item of parsedList) {
       const p = item.parsed;
       const groupName = p ? p.group : null;
-      const qualifies =
-        groupName &&
-        shouldGroupBucket(
-          { length: groupCounts.get(groupName) || 0 },
-          Boolean(groupExplicit.get(groupName))
-        );
+      const count = groupName ? (groupCounts.get(groupName) || 0) : 0;
+      const isExplicitPrefix = Boolean(groupName && groupExplicit.get(groupName));
+      const isMention = Boolean(groupName && groupFromMention.get(groupName));
+
+      let qualifies = false;
+      if (groupName) {
+        if (pref === 'on') {
+          qualifies = count >= 1;
+        } else if (isExplicitPrefix) {
+          qualifies = count >= (cfg.minExplicitGroupSize || 1);
+        } else if (isMention) {
+          const minMention = cfg.minMentionGroupSize || 2;
+          const minProjConvs = cfg.minProjectConvsForAutoSubfolders || 3;
+          qualifies = convs.length >= minProjConvs && count >= minMention;
+        } else {
+          qualifies = count >= (cfg.minSeparatorGroupSize || 2);
+        }
+      }
 
       if (qualifies) {
         let gNode = groupNodeMap.get(groupName);
@@ -468,6 +543,10 @@ function mount(ctx) {
       }
     }
 
+    if (ownerProjectLabel && getProjectPref(ownerProjectLabel) === 'off') {
+      return false;
+    }
+
     const detectedFolder = selectors.detectActiveChatMentionFolder(ownerProjectLabel);
     if (detectedFolder && bindingsMap[activeId] !== detectedFolder) {
       bindingsMap[activeId] = detectedFolder;
@@ -476,6 +555,172 @@ function mount(ctx) {
       return true;
     }
     return false;
+  }
+
+  let cachedReduxStore = null;
+
+  function normalizeFsUri(uri) {
+    if (!uri) return '';
+    let s = String(uri).trim();
+    try { s = decodeURIComponent(s); } catch (_) {}
+    return s.replace(/\\/g, '/').replace(/^file:\/\/\//i, '').replace(/\/+$/, '').toLowerCase();
+  }
+
+  function findReduxStore() {
+    if (cachedReduxStore && typeof cachedReduxStore.getState === 'function') {
+      return cachedReduxStore;
+    }
+    const anchor =
+      document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id]') ||
+      document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (!anchor) return null;
+    const fk = Object.keys(anchor).find((k) => k.startsWith('__reactFiber$'));
+    if (!fk) return null;
+    let cur = anchor[fk];
+    for (let d = 0; d < 25 && cur; d++, cur = cur.return) {
+      let dep = cur.dependencies && cur.dependencies.firstContext;
+      while (dep) {
+        const val = dep.memoizedValue;
+        if (val && val.store && typeof val.store.getState === 'function') {
+          cachedReduxStore = val.store;
+          return cachedReduxStore;
+        }
+        dep = dep.next;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Read Antigravity's live Redux state to map every conversation cascadeId -> exact Project name
+   * without renaming any conversation or making extra network calls.
+   */
+  function resolveCascadeProjectMap() {
+    const map = new Map();
+    const store = findReduxStore();
+    if (!store) return map;
+    let st;
+    try { st = store.getState(); } catch (_) { return map; }
+    if (!st) return map;
+
+    const idToProjectName = new Map();
+    const uriToProject = new Map();
+    const projects = st.sidebarProjects && Array.isArray(st.sidebarProjects.projects)
+      ? st.sidebarProjects.projects
+      : [];
+    for (const p of projects) {
+      if (!p || !p.name) continue;
+      if (p.id) idToProjectName.set(p.id, p.name);
+      if (Array.isArray(p.folderUris)) {
+        for (const u of p.folderUris) {
+          const norm = normalizeFsUri(u);
+          // Preserve first (primary) project if multiple projects share the same folder URI
+          if (norm && !uriToProject.has(norm)) uriToProject.set(norm, p.name);
+        }
+      }
+    }
+
+    // 1. Authoritative exact mapping: st.trajectorySummaries.indexes.byProject (projectId -> cascadeIds)
+    const byProject = st.trajectorySummaries &&
+      st.trajectorySummaries.indexes &&
+      st.trajectorySummaries.indexes.byProject;
+    if (byProject && typeof byProject === 'object') {
+      const entries = byProject instanceof Map ? Array.from(byProject.entries()) : Object.entries(byProject);
+      for (const [pid, cids] of entries) {
+        const projName = idToProjectName.get(pid);
+        if (!projName) continue;
+        const list = Array.isArray(cids)
+          ? cids
+          : (cids instanceof Set ? Array.from(cids) : (cids && typeof cids === 'object' ? Object.keys(cids) : []));
+        for (const cid of list) {
+          if (cid && !map.has(cid)) map.set(cid, projName);
+        }
+      }
+    }
+
+    // 2. Fallback for any conversation not indexed in byProject: match by workspace folder URI
+    const summaries = st.trajectorySummaries && st.trajectorySummaries.summaries;
+    if (!summaries || typeof summaries !== 'object') return map;
+
+    for (const [cid, sum] of Object.entries(summaries)) {
+      if (map.has(cid)) continue;
+      if (!sum || !Array.isArray(sum.workspaces) || sum.workspaces.length === 0) continue;
+      const rawUri = sum.workspaces[0] && sum.workspaces[0].workspaceFolderAbsoluteUri;
+      if (!rawUri) continue;
+      const norm = normalizeFsUri(rawUri);
+      if (!norm) continue;
+
+      let projName = uriToProject.get(norm) || '';
+      if (!projName) {
+        let decoded = rawUri;
+        try { decoded = decodeURIComponent(rawUri); } catch (_) {}
+        const parts = decoded.replace(/\\/g, '/').replace(/\/+$/, '').split('/').filter(Boolean);
+        projName = parts[parts.length - 1] || '';
+      }
+      if (projName) map.set(cid, projName);
+    }
+    return map;
+  }
+
+  /**
+   * Group Pinned conversations by their owning Project name as collapsible folders.
+   */
+  function buildPinnedProjectNodes(pinnedConvs, cascadeProjectMap) {
+    if (!cfg.enablePinnedProjectGrouping || pinnedConvs.length === 0 || cascadeProjectMap.size === 0) {
+      return { nodes: pinnedConvs.map((r) => ({ kind: 'pinned-conv', row: r })), hasFolders: false };
+    }
+
+    const inlineNodes = [];
+    const folderNodes = [];
+    const plainNodes = [];
+    const groupMap = new Map();
+
+    for (const row of pinnedConvs) {
+      const projName = row.cascadeId ? cascadeProjectMap.get(row.cascadeId) : '';
+      if (projName) {
+        let gNode = groupMap.get(projName);
+        if (!gNode) {
+          gNode = {
+            kind: 'pinned-proj-group',
+            key: 'pinned-proj:' + projName,
+            label: projName,
+            items: []
+          };
+          groupMap.set(projName, gNode);
+          inlineNodes.push(gNode);
+          folderNodes.push(gNode);
+        }
+        gNode.items.push(row);
+      } else {
+        const plain = { kind: 'pinned-conv', row };
+        inlineNodes.push(plain);
+        plainNodes.push(plain);
+      }
+    }
+
+    if (folderNodes.length === 0) {
+      return { nodes: pinnedConvs.map((r) => ({ kind: 'pinned-conv', row: r })), hasFolders: false };
+    }
+
+    for (const fNode of folderNodes) {
+      fNode.items = sortFolderItems(fNode.items, cfg.folderItemSort);
+    }
+
+    if (cfg.folderPosition === 'inline') {
+      return { nodes: inlineNodes, hasFolders: true };
+    }
+
+    const sortedFolders = sortFolderNodes(
+      folderNodes,
+      cfg.folderSort,
+      (f) => Math.min(...f.items.map((r) => r.index)),
+      (f) => f.items.length
+    );
+
+    if (cfg.folderPosition === 'bottom') {
+      return { nodes: plainNodes.concat(sortedFolders), hasFolders: true };
+    }
+    return { nodes: sortedFolders.concat(plainNodes), hasFolders: true };
   }
 
   function applyTree() {
@@ -526,8 +771,25 @@ function mount(ctx) {
       }
       const offscreenTail = Math.max(0, nativeListHeight - nativeRenderedBottom);
 
-      // Rows strictly before or including the Projects header remain untouched
-      for (let i = 0; i <= projectsSectionIdx; i++) {
+      // Detect Pinned section before Projects section (for Pinned-by-Project folder grouping)
+      const pinnedSectionIdx = classified.findIndex(
+        (r, i) => i < projectsSectionIdx && r.type === 'section' && r.sectionId === 'pinned-section-header'
+      );
+      const pinnedConvs = [];
+      const pinnedSpacers = [];
+      if (pinnedSectionIdx !== -1 && cfg.enablePinnedProjectGrouping) {
+        for (let i = pinnedSectionIdx + 1; i < projectsSectionIdx; i++) {
+          if (classified[i].type === 'conversation') pinnedConvs.push(classified[i]);
+          else pinnedSpacers.push(classified[i]);
+        }
+      }
+      const cascadeProjectMap = pinnedConvs.length > 0 ? resolveCascadeProjectMap() : new Map();
+      const pinnedTree = buildPinnedProjectNodes(pinnedConvs, cascadeProjectMap);
+      const hasPinnedFolders = pinnedTree.hasFolders;
+
+      // Rows strictly before Pinned (or before/including Projects when Pinned isn't grouped) remain untouched
+      const untouchedEnd = hasPinnedFolders ? pinnedSectionIdx : projectsSectionIdx;
+      for (let i = 0; i <= untouchedEnd; i++) {
         const el = classified[i].el;
         el.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
         el.style.removeProperty('--mavity-y');
@@ -575,12 +837,23 @@ function mount(ctx) {
       // Build tree model
       const topNodes = buildProjectNodes(projectBlocks);
       const hasAnyVirtualFolder =
+        hasPinnedFolders ||
         topNodes.some((n) => n.kind === 'project-group') ||
         projectBlocks.some((b) => buildConversationNodes(b).some((cn) => cn.kind === 'conv-group'));
 
       if (!hasAnyVirtualFolder) {
         clearLayout(list);
-        ctx.debug('No matching group prefixes found; keeping native layout.');
+        // Still attach lightweight per-project toggle buttons so users can force-enable subfolders on any workspace
+        if (projectBlocks.length > 0) {
+          const btnFrag = document.createDocumentFragment();
+          for (const b of projectBlocks) {
+            if (b.projectLabel) {
+              btnFrag.appendChild(createProjectPrefButton(b.projectLabel, b.header.nativeY, b.header.height));
+            }
+          }
+          list.appendChild(btnFrag);
+        }
+        ctx.debug('No matching group prefixes found; keeping native layout with per-project toggles.');
         return;
       }
 
@@ -589,7 +862,64 @@ function mount(ctx) {
 
       const projectsHeader = classified[projectsSectionIdx];
       let cursorY = projectsHeader.nativeY + projectsHeader.height;
+      let pinnedDeltaY = 0;
       const fragment = document.createDocumentFragment();
+
+      // Lay out Pinned conversations grouped by Project folders (matching Projects view hierarchy)
+      if (hasPinnedFolders && pinnedSectionIdx !== -1) {
+        const pinnedHeader = classified[pinnedSectionIdx];
+        cursorY = pinnedHeader.nativeY + pinnedHeader.height;
+
+        for (const pNode of pinnedTree.nodes) {
+          if (pNode.kind === 'pinned-conv') {
+            setRowPosition(pNode.row.el, cursorY, '');
+            cursorY += pNode.row.height;
+          } else if (pNode.kind === 'pinned-proj-group') {
+            const groupCollapsed = isCollapsed(pNode.key);
+            const folderEl = createFolderElement({
+              key: pNode.key,
+              label: pNode.label,
+              count: pNode.items.length,
+              level: 'project',
+              collapsed: groupCollapsed,
+              y: cursorY,
+              indentClass: '',
+              onToggle: toggleFolder,
+              iconFn: ctx.icon
+            });
+            fragment.appendChild(folderEl);
+            cursorY += FOLDER_HEIGHT_PROJECT;
+
+            for (const cRow of pNode.items) {
+              if (groupCollapsed) {
+                hideRow(cRow.el);
+              } else {
+                setRowPosition(cRow.el, cursorY, 'mavity-indent-1');
+                cursorY += cRow.height;
+              }
+            }
+          }
+        }
+
+        for (const sp of pinnedSpacers) {
+          setRowPosition(sp.el, cursorY, '');
+          cursorY += sp.height;
+        }
+
+        // Position the "Projects" section header right below the Pinned section
+        setRowPosition(projectsHeader.el, cursorY, '');
+        pinnedDeltaY = cursorY - projectsHeader.nativeY;
+        cursorY += projectsHeader.height;
+      }
+
+      // Preserve virtualizer offset when rows between Projects header and first mounted child are unmounted offscreen
+      const firstContentRow = leadingOrphans[0] || (projectBlocks[0] && projectBlocks[0].header) || null;
+      if (firstContentRow) {
+        const expectedFirstY = firstContentRow.nativeY + pinnedDeltaY;
+        if (expectedFirstY > cursorY) {
+          cursorY = expectedFirstY;
+        }
+      }
 
       // Lay out any leading orphan rows (if virtual scroll started mid-project)
       for (const row of leadingOrphans) {
@@ -609,8 +939,11 @@ function mount(ctx) {
           return;
         }
 
-        // Render project header
+        // Render project header + per-project subfolder toggle button
         setRowPosition(block.header.el, cursorY, projectIndent);
+        if (block.projectLabel) {
+          fragment.appendChild(createProjectPrefButton(block.projectLabel, cursorY, block.header.height));
+        }
         cursorY += block.header.height;
 
         // Render conversations (possibly grouped into virtual subfolders)

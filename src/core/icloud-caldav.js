@@ -185,9 +185,10 @@ async function putOrDeleteCalDav(urlBase, { appleId, appPassword }, item, mode) 
 }
 
 /**
- * Push reminders one-way to iCloud CalDAV (auto-discovering calendarUrl if omitted).
+ * Push reminders incrementally one-way to iCloud CalDAV (auto-discovering calendarUrl if omitted).
+ * Only PUTs newly added or modified items, and DELETEs newly completed/removed items.
  */
-async function syncItemsToICloud(icloudCfg, items, preferredName = '') {
+async function syncItemsToICloud(icloudCfg, items, preferredName = '', prevHashes = null) {
   if (!icloudCfg || !icloudCfg.enabled || !icloudCfg.appleId || !icloudCfg.appPassword) {
     return { skipped: true };
   }
@@ -218,24 +219,72 @@ async function syncItemsToICloud(icloudCfg, items, preferredName = '') {
     throw new Error('No writable iCloud Calendar or Reminders collection found.');
   }
 
+  const knownHashes = prevHashes && typeof prevHashes === 'object' ? Object.assign({}, prevHashes) : {};
+  const nextHashes = Object.assign({}, knownHashes);
+  const currentIds = new Set();
+
   let okCount = 0;
+  let skippedCount = 0;
+  let deletedCount = 0;
   let errCount = 0;
 
   for (const item of items || []) {
+    const id = String(item.id || '');
+    if (id) currentIds.add(id);
+    const curHash = item._syncHash || JSON.stringify([item.title || '', item.dueAt || '', item.notes || '', Boolean(item.done)]);
+
+    // Incremental check: skip unchanged active items and already-removed done items
+    if (id && !item.done && knownHashes[id] === curHash) {
+      skippedCount++;
+      continue;
+    }
+    if (id && item.done && !knownHashes[id]) {
+      skippedCount++;
+      continue;
+    }
+
     try {
       if (eventUrl) await putOrDeleteCalDav(eventUrl, icloudCfg, item, 'vevent');
       if (todoUrl && todoUrl !== eventUrl) await putOrDeleteCalDav(todoUrl, icloudCfg, item, 'vtodo');
-      okCount++;
+      if (id) {
+        if (item.done) {
+          delete nextHashes[id];
+          deletedCount++;
+        } else {
+          nextHashes[id] = curHash;
+          okCount++;
+        }
+      } else {
+        okCount++;
+      }
     } catch (err) {
       errCount++;
       console.warn(`[Mavity:icloud] Sync failed for "${item.title}": ${err.message}`);
     }
   }
 
+  // Delete items that were previously synced to iCloud but removed from Markdown/manual list
+  for (const oldId of Object.keys(knownHashes)) {
+    if (currentIds.has(oldId)) continue;
+    try {
+      const ghost = { id: oldId, done: true };
+      if (eventUrl) await putOrDeleteCalDav(eventUrl, icloudCfg, ghost, 'vevent');
+      if (todoUrl && todoUrl !== eventUrl) await putOrDeleteCalDav(todoUrl, icloudCfg, ghost, 'vtodo');
+      delete nextHashes[oldId];
+      deletedCount++;
+    } catch (err) {
+      errCount++;
+      console.warn(`[Mavity:icloud] Delete failed for removed item "${oldId}": ${err.message}`);
+    }
+  }
+
   return {
     ok: true,
     okCount,
+    skippedCount,
+    deletedCount,
     errCount,
+    nextHashes,
     discoveredEventUrl: eventUrl,
     discoveredTodoUrl: todoUrl
   };

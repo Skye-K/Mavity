@@ -4,13 +4,13 @@
 
 **A modular enhancement toolkit for Antigravity**
 
-[![Version](https://img.shields.io/badge/version-1.7.0-3d7a5a?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.0-3d7a5a?style=flat-square)](CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-4c8bf5?style=flat-square)](package.json)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-64748b?style=flat-square)](#-快速开始)
 [![License](https://img.shields.io/badge/license-Personal%20Non--Commercial-d97706?style=flat-square)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Sponsor-Ko--fi-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/skyekai)
 
-[官网与功能预览](https://skye-k.github.io/Mavity/) · [快速开始](#-快速开始) · [15 个内置单元](#-内置单元15-个模块化单元) · [更新日志](CHANGELOG.md) · [支持作者](#-支持作者)
+[官网与功能预览](https://skye-k.github.io/Mavity/) · [快速开始](#-快速开始) · [20 个内置单元](#-内置单元20-个模块化单元) · [更新日志](CHANGELOG.md) · [支持作者](#-支持作者)
 
 </div>
 
@@ -28,11 +28,13 @@ Mavity/
 ├── src/
 │   ├── core/
 │   │   ├── cdp-client.js       # 自动发现 DevToolsActivePort 并精准连接 Antigravity 主窗口
-│   │   ├── injector.js         # 幂等注入运行时、统一图标/浮标容器与热重载
-│   │   ├── local-bridge.js     # 零依赖本地桥接服务（日历/壁纸流/浏览器缩放/日志）
+│   │   ├── injector.js         # 幂等注入运行时、只读 Redux 内存桥接、统一图标/浮标容器与热重载
+│   │   ├── local-bridge.js     # 零依赖本地桥接服务（日历/壁纸流/浏览器缩放/对话目录/日志/更新）
 │   │   ├── logger.js           # 生产级日志系统（按日轮转、脱敏、全局异常捕获）
+│   │   ├── updater.js          # 正式版自动更新检测与一键自升级（Git / ZIP）
+│   │   ├── vault-store.js      # Windows DPAPI 本机系统级加密存储（密码箱）
 │   │   └── unit-loader.js      # 自动发现并打包 src/units/ 下的功能单元
-│   └── units/                  # 15 个可独立启停的功能单元
+│   └── units/                  # 20 个可独立启停的功能单元
 └── scripts/
     ├── launch.js               # 常驻启动与断线自愈重连入口
     ├── desktop-island.ps1      # Windows 原生无边框置顶桌面灵动岛
@@ -61,9 +63,14 @@ npm run dev      # 开发热重载模式（监听源码与配置变更）
 > 个人配置（如监听的本地待办 Markdown、iCloud 凭据、自定义项目路径、本地开关覆写）请放在 `config.local.json`（参考 [config.local.example.json](config.local.example.json)），该文件已自动被 `.gitignore` 忽略。  
 > 欢迎参考 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [src/units/_template/](src/units/_template/) 扩展自定义单元。
 
-## 内置单元（15 个模块化单元）
+## 内置单元（20 个模块化单元）
 
-- **`dynamic-island`**：类 iPhone 灵动岛任务监控（支持页面内智能居中对齐、主岛 + 分离副气泡、多任务轮播、额度阻断红灯识别、IDE `ConversationService` 跨端接入，以及 **Windows 原生无边框桌面级悬浮岛** 切屏无缝接力、点击直达目标对话、微信/Snipaste 截图自动避让）。详情见 [src/units/dynamic-island/README.md](src/units/dynamic-island/README.md)。
+- **`quota-monitor`**：常驻多模型池额度仪表盘与重置倒计时，直接读取 Antigravity Redux 内存中的 `Gemini (5h/周)` 与 `Claude & GPT (5h/周)` 真实余量、精确重置倒计时与燃烧速率，切换账号自动隔离同步。
+- **`context-guard`**：上下文健康度与防失忆/省流守卫，实时监测当前对话真实 Token 占用与噪点比例（`Fresh / Warm / Polluted`），支持一键填入 `/compact`、自动提取并生成 **Smart Handoff 会话交接卡**（一键复制或新建对话填入），以及大文本/长日志粘贴省流预警与智能裁剪。
+- **`auto-guard`**：安全白名单自动审批护栏（默认暂停防误触），仅自动放行安全的只读/构建/测试命令，内置不可绕过的高危命令红线（`rm`/`del`/`git --force`/敏感网络外发/跨目录等）强制拦截并红灯提醒，附可视化规则编辑器与沙盒测试。
+- **`projects-hub`**：原生项目列表总览，实时同步 Antigravity 全部项目，支持秒搜查重、显示当前项目标记与真实对话数、一键新建项目与打开本地目录。
+- **`browser-vault`**（实验功能，默认关闭）：面向内置浏览器的本机 OS 加密密码箱（Windows DPAPI），支持站点账密自动填充与交互式两步手动点选输入框填充。
+- **`dynamic-island`**：类 iPhone 灵动岛任务监控（支持 Redux 实时状态订阅、页面内智能居中对齐、主岛 + 分离副气泡、多任务轮播、额度阻断红灯识别、IDE `ConversationService` 跨端接入，以及 **Windows 原生无边框桌面级悬浮岛** 60fps 切屏无缝接力、点击直达目标对话、微信/Snipaste 截图自动避让）。详情见 [src/units/dynamic-island/README.md](src/units/dynamic-island/README.md)。
 - **`theme-studio`**：配色主题与动态壁纸工作室（内置抹茶宣纸、樱雾浅粉、薰衣草奶霜、午夜紫罗兰、北欧极光、暗金黑曜、玄铁深蓝等主题，支持浅/深/自动模式切换、本地图片/MP4/WebM/GIF 动态壁纸上传、流光动态预设、对话生图一键设为壁纸，以及**内置浏览器视口精准镂空防遮挡**）。详情见 [src/units/theme-studio/README.md](src/units/theme-studio/README.md)。
 - **`browser-zoom`**：内置浏览器网页缩放增强，支持一键「自适应」随窗口宽度实时缩放，以及网页内 **`Ctrl + 滚轮` 鼠标指针锚定缩放**、`Ctrl + 0 / + / -` 快捷键与右上角实时比例浮标。详情见 [src/units/browser-zoom/README.md](src/units/browser-zoom/README.md)。
 - **`sidebar-tree`**：侧边栏 `Projects` 视图纯视觉层二级可折叠目录（支持分隔符分组、`[分类]` / `《书名》` 前缀分组、`@` 目录引用自动归类、智能过滤噪点目录，以及文件夹置顶与多种排序），切回 `Idle` 自动还原。详情见 [src/units/sidebar-tree/README.md](src/units/sidebar-tree/README.md)。

@@ -25,6 +25,7 @@ class Injector {
     const runtimeConfig = JSON.stringify({
       locale: this.config.runtime?.locale || 'auto',
       showBadge: this.config.runtime?.showBadge !== false,
+      autoUpdate: this.config.runtime?.autoUpdate !== false,
       debug: Boolean(this.config.runtime?.debug)
     });
     const iconPathsJson = JSON.stringify(ICON_PATHS);
@@ -69,7 +70,13 @@ class Injector {
     try {
       const raw = localStorage.getItem(DISABLED_UNITS_KEY);
       const arr = raw ? JSON.parse(raw) : [];
-      return new Set(Array.isArray(arr) ? arr : []);
+      if (!Array.isArray(arr)) return new Set();
+      // Self-heal if an older runtime accidentally persisted disableAll() across almost all units
+      if (arr.length >= 12) {
+        localStorage.removeItem(DISABLED_UNITS_KEY);
+        return new Set();
+      }
+      return new Set(arr);
     } catch (_) {
       return new Set();
     }
@@ -195,11 +202,103 @@ class Injector {
     existing.forEach((el) => el.remove());
   }
 
+  const PANEL_GLOBALS = [
+    '__MAVITY_CONTROL_CENTER__',
+    '__MAVITY_THEME__',
+    '__MAVITY_CALENDAR__',
+    '__MAVITY_FILES__',
+    '__MAVITY_READING__',
+    '__MAVITY_STATS__',
+    '__MAVITY_OUTLINE__',
+    '__MAVITY_EXPORTER__',
+    '__MAVITY_VAULT__',
+    '__MAVITY_QUOTA__',
+    '__MAVITY_CONTEXT__',
+    '__MAVITY_GUARD__',
+    '__MAVITY_PROJECTS__',
+    '__MAVITY_SPONSOR__'
+  ];
+
+  const PANEL_DOM_MAP = {
+    theme: { elId: 'mavity-theme-panel', globalName: '__MAVITY_THEME__' },
+    outline: { elId: 'mavity-outline-panel', globalName: '__MAVITY_OUTLINE__' },
+    export: { elId: 'mavity-exporter-modal', globalName: '__MAVITY_EXPORTER__' },
+    reading: { elId: 'mavity-reading-panel', globalName: '__MAVITY_READING__' },
+    calendar: { elId: 'mavity-calendar-panel', globalName: '__MAVITY_CALENDAR__' },
+    files: { elId: 'mavity-files-panel', globalName: '__MAVITY_FILES__' },
+    stats: { elId: 'mavity-stats-panel', globalName: '__MAVITY_STATS__' },
+    vault: { elId: 'mavity-vault-panel', globalName: '__MAVITY_VAULT__' },
+    quota: { elId: 'mavity-quota-panel', globalName: '__MAVITY_QUOTA__' },
+    context: { elId: 'mavity-context-panel', globalName: '__MAVITY_CONTEXT__' },
+    guard: { elId: 'mavity-guard-panel', globalName: '__MAVITY_GUARD__' },
+    projects: { elId: 'mavity-projects-panel', globalName: '__MAVITY_PROJECTS__' },
+    sponsor: { elId: 'mavity-sponsor-modal', globalName: '__MAVITY_SPONSOR__' }
+  };
+
+  function clearBackButtons() {
+    document.querySelectorAll('.mavity-back-to-cc').forEach((el) => el.remove());
+  }
+
+  function closeOtherPanels(exceptName) {
+    clearBackButtons();
+    for (const key of PANEL_GLOBALS) {
+      if (key === exceptName) continue;
+      const ctrl = window[key];
+      if (ctrl && typeof ctrl.close === 'function') {
+        try { ctrl.close(); } catch (_) {}
+      }
+    }
+  }
+
+  function attachBackToControlCenter(panelKey) {
+    const meta = PANEL_DOM_MAP[panelKey];
+    if (!meta) return;
+    const injectOnce = () => {
+      const panelEl = document.getElementById(meta.elId);
+      if (!panelEl) return;
+      const header = panelEl.firstElementChild;
+      const titleBox = header && header.firstElementChild;
+      if (!titleBox || titleBox.querySelector('.mavity-back-to-cc')) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mavity-back-to-cc';
+      btn.title = currentLocale === 'zh' ? '返回控制中心' : 'Back to Control Center';
+      btn.innerHTML = renderIcon('arrow-left', { size: 13 });
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const ctrl = window[meta.globalName];
+        if (ctrl && typeof ctrl.close === 'function') ctrl.close();
+        clearBackButtons();
+        if (window.__MAVITY_CONTROL_CENTER__ && typeof window.__MAVITY_CONTROL_CENTER__.open === 'function') {
+          window.__MAVITY_CONTROL_CENTER__.open();
+        }
+      });
+      titleBox.insertBefore(btn, titleBox.firstChild);
+    };
+    injectOnce();
+    // Some panels re-render innerHTML asynchronously after open() (e.g. fetch status); keep back button attached
+    setTimeout(injectOnce, 60);
+    setTimeout(injectOnce, 220);
+  }
+
   function getDock() {
     let dock = document.getElementById('mavity-bottom-dock');
     if (!dock) {
       dock = document.createElement('div');
       dock.id = 'mavity-bottom-dock';
+      dock.addEventListener('click', (ev) => {
+        const target = ev.target;
+        if (!target || !target.closest) return;
+        if (target.closest('#mavity-status-badge')) closeOtherPanels('__MAVITY_CONTROL_CENTER__');
+        else if (target.closest('#mavity-theme-fab')) closeOtherPanels('__MAVITY_THEME__');
+        else if (target.closest('#mavity-files-fab')) closeOtherPanels('__MAVITY_FILES__');
+        else if (target.closest('#mavity-vault-fab')) closeOtherPanels('__MAVITY_VAULT__');
+        else if (target.closest('#mavity-quota-fab')) closeOtherPanels('__MAVITY_QUOTA__');
+        else if (target.closest('#mavity-ctx-fab')) closeOtherPanels('__MAVITY_CONTEXT__');
+        else if (target.closest('#mavity-guard-fab')) closeOtherPanels('__MAVITY_GUARD__');
+        else if (target.closest('#mavity-projects-fab')) closeOtherPanels('__MAVITY_PROJECTS__');
+      }, true);
       (document.body || document.documentElement).appendChild(dock);
     }
     return dock;
@@ -210,14 +309,21 @@ class Injector {
     if (!runtimeCfg.showBadge) return;
 
     const style = injectStyle('mavity-badge', \`
+      :root {
+        --mavity-sp-1: 4px;
+        --mavity-sp-2: 8px;
+        --mavity-sp-3: 12px;
+        --mavity-sp-4: 16px;
+        --mavity-sp-6: 24px;
+      }
       #mavity-bottom-dock {
         position: fixed;
-        right: 12px;
-        bottom: 10px;
+        right: 16px;
+        bottom: 12px;
         z-index: 2147483641;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 8px;
         pointer-events: none;
       }
       #mavity-bottom-dock > * {
@@ -287,6 +393,31 @@ class Injector {
       #mavity-stats-panel .mavity-ud-title svg {
         color: var(--primary, #2f75c3);
       }
+      .mavity-back-to-cc {
+        width: 24px;
+        height: 24px;
+        margin-right: 2px;
+        margin-left: -4px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted-foreground, #71717a);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+      }
+      .mavity-back-to-cc:hover {
+        background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+        color: var(--primary, #2f75c3) !important;
+        transform: translateX(-1px);
+      }
+      .mavity-back-to-cc svg {
+        color: currentColor !important;
+      }
       /* Unified Antigravity-native range slider across all Mavity units */
       input[type="range"].mavity-slider {
         -webkit-appearance: none;
@@ -336,15 +467,11 @@ class Injector {
     badge.title = 'Mavity Active — Click to toggle all units';
     badge.innerHTML = '<span class="mavity-dot"></span><span class="mavity-label">Mavity</span>';
     badge.addEventListener('click', () => {
+      if (!window.__MAVITY_CONTROL_CENTER__ && registry.has('control-center')) {
+        api.enable('control-center');
+      }
       if (window.__MAVITY_CONTROL_CENTER__ && typeof window.__MAVITY_CONTROL_CENTER__.toggle === 'function') {
         window.__MAVITY_CONTROL_CENTER__.toggle();
-        return;
-      }
-      const anyActive = Array.from(registry.values()).some((u) => u.active);
-      if (anyActive) {
-        api.disableAll();
-      } else {
-        api.enableAll();
       }
     });
     getDock().appendChild(badge);
@@ -372,6 +499,51 @@ class Injector {
     removeStyle('mavity-badge');
   }
 
+  let cachedHostReduxStore = null;
+
+  function findHostReduxStore() {
+    if (cachedHostReduxStore && typeof cachedHostReduxStore.getState === 'function') {
+      return cachedHostReduxStore;
+    }
+    const anchor =
+      document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id]') ||
+      document.querySelector('[data-testid="conversation-list-sidebar"]') ||
+      document.getElementById('root');
+    if (!anchor) return null;
+    const fk = Object.keys(anchor).find((k) => k.startsWith('__reactFiber$'));
+    if (!fk) return null;
+    let cur = anchor[fk];
+    for (let d = 0; d < 32 && cur; d++, cur = cur.return) {
+      let dep = cur.dependencies && cur.dependencies.firstContext;
+      while (dep) {
+        const val = dep.memoizedValue;
+        if (val && val.store && typeof val.store.getState === 'function') {
+          cachedHostReduxStore = val.store;
+          return cachedHostReduxStore;
+        }
+        dep = dep.next;
+      }
+    }
+    return null;
+  }
+
+  function getHostState() {
+    const store = findHostReduxStore();
+    if (!store) return null;
+    try { return store.getState(); } catch (_) { return null; }
+  }
+
+  function subscribeHostStore(listener) {
+    if (typeof listener !== 'function') return () => {};
+    const store = findHostReduxStore();
+    if (!store || typeof store.subscribe !== 'function') return () => {};
+    try {
+      return store.subscribe(listener);
+    } catch (_) {
+      return () => {};
+    }
+  }
+
   function createUnitContext(entry) {
     return {
       name: entry.name,
@@ -380,6 +552,8 @@ class Injector {
       createTranslator,
       icon: renderIcon,
       getDock,
+      getHostState,
+      subscribeHostStore,
       log: (...args) => log('[' + entry.name + ']', ...args),
       debug: (...args) => debugLog('[' + entry.name + ']', ...args),
       injectStyle: (cssText) => injectStyle('unit-' + entry.name, cssText),
@@ -415,6 +589,10 @@ class Injector {
     icon: renderIcon,
     listIcons: () => Object.keys(ICON_PATHS),
     logs: () => browserLogRing.slice(),
+    getHostState,
+    subscribeHostStore,
+    closeOtherPanels,
+    attachBackToControlCenter,
 
     setLocale(nextLocale) {
       try {
@@ -561,7 +739,7 @@ class Injector {
 
     disableAll() {
       for (const name of registry.keys()) {
-        this.disable(name);
+        this.disable(name, false);
       }
     },
 

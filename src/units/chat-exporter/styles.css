@@ -4,14 +4,15 @@
 
 #mavity-exporter-modal {
   position: fixed;
-  right: 14px;
-  bottom: 46px;
+  right: 16px;
+  bottom: 48px;
   width: 300px;
   z-index: 2147483646;
   display: none;
   flex-direction: column;
+  gap: 12px;
   border-radius: 14px;
-  padding: 14px;
+  padding: 16px;
   box-sizing: border-box;
   font-family: inherit;
   font-size: 12px;
@@ -34,15 +35,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 8px;
-  margin-bottom: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 0;
   border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.07));
 }
 
 .mavity-ex-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--foreground, #0a0a0c);
@@ -69,7 +70,7 @@
 .mavity-ex-meta {
   font-size: 11px;
   color: var(--muted-foreground, #71717a);
-  margin-bottom: 10px;
+  margin-bottom: -4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -78,7 +79,7 @@
 .mavity-ex-actions {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .mavity-ex-btn {
@@ -86,8 +87,8 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 9px;
+  padding: 8px 12px;
+  border-radius: 10px;
   border: 1px solid var(--border, rgba(10, 10, 12, 0.08));
   background: var(--muted, rgba(10, 10, 12, 0.035));
   color: var(--foreground, #0a0a0c);
@@ -106,7 +107,7 @@
 }
 
 .mavity-ex-status {
-  margin-top: 8px;
+  margin-top: 0;
   font-size: 11px;
   color: var(--success, #58983f);
   min-height: 16px;

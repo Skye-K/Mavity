@@ -9,6 +9,7 @@
   "runtime": {
     "locale": "auto",
     "showBadge": true,
+    "autoUpdate": true,
     "debug": false,
     "watchFiles": false
   },
@@ -26,6 +27,11 @@
     "privacy-blur",
     "dynamic-island",
     "browser-zoom",
+    "browser-vault",
+    "quota-monitor",
+    "context-guard",
+    "auto-guard",
+    "projects-hub",
     "sponsor",
     "control-center"
   ],
@@ -64,6 +70,7 @@
       "enableProjectGrouping": true,
       "enableConversationGrouping": true,
       "enableMentionGrouping": true,
+      "enablePinnedProjectGrouping": true,
       "minExplicitGroupSize": 1,
       "minSeparatorGroupSize": 2,
       "folderPosition": "top",
@@ -127,6 +134,37 @@
       "enabled": true,
       "bridgeUrl": "http://127.0.0.1:37821",
       "defaultZoom": "auto"
+    },
+    "browser-vault": {
+      "enabled": false,
+      "bridgeUrl": "http://127.0.0.1:37821"
+    },
+    "quota-monitor": {
+      "enabled": true,
+      "storageKey": "mavity:quota-monitor:state:v3",
+      "bridgeUrl": "http://127.0.0.1:37821",
+      "showFloatingButton": true,
+      "defaultTier": "pro",
+      "pollIntervalMs": 2500
+    },
+    "context-guard": {
+      "enabled": true,
+      "showFloatingButton": true,
+      "contextWindowTokens": 200000,
+      "largeInputChars": 1800,
+      "largeInputLines": 50,
+      "pollIntervalMs": 2500
+    },
+    "auto-guard": {
+      "enabled": true,
+      "storageKey": "mavity:auto-guard:state",
+      "showFloatingButton": true,
+      "pollIntervalMs": 900
+    },
+    "projects-hub": {
+      "enabled": true,
+      "bridgeUrl": "http://127.0.0.1:37821",
+      "showFloatingButton": true
     },
     "sponsor": {
       "enabled": true,

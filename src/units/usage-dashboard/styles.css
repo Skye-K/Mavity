@@ -49,15 +49,16 @@
 #mavity-stats-panel {
   position: fixed;
   right: 16px;
-  top: 50px;
+  top: 52px;
   width: 396px;
   max-height: min(82vh, 660px);
   overflow-y: auto;
   z-index: 2147483645;
   display: none;
   flex-direction: column;
+  gap: 16px;
   border-radius: 14px;
-  padding: 14px;
+  padding: 16px;
   box-sizing: border-box;
   font-family: inherit;
   font-size: 12px;
@@ -80,15 +81,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 8px;
-  margin-bottom: 12px;
+  padding-bottom: 12px;
+  margin-bottom: -4px;
   border-bottom: 1px solid var(--border, rgba(10, 10, 12, 0.07));
 }
 
 .mavity-ud-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--foreground, #0a0a0c);
@@ -116,12 +117,12 @@
 .mavity-ud-kpis {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 7px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 0;
 }
 
 .mavity-ud-kpi {
-  padding: 9px 7px;
+  padding: 12px 8px;
   border-radius: 10px;
   border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
   background: var(--muted, rgba(10, 10, 12, 0.03));
@@ -139,21 +140,24 @@
 .mavity-ud-kpi-lbl {
   font-size: 10px;
   color: var(--muted-foreground, #71717a);
-  margin-top: 3px;
+  margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .mavity-ud-section {
-  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 0;
 }
 
 .mavity-ud-sec-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 7px;
+  margin-bottom: 0;
 }
 
 .mavity-ud-label {
@@ -164,7 +168,7 @@
 
 /* GitHub-style Heatmap */
 .mavity-ud-heatmap-box {
-  padding: 10px;
+  padding: 12px;
   border-radius: 10px;
   border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
   background: var(--muted, rgba(10, 10, 12, 0.025));
@@ -213,7 +217,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  margin-top: 7px;
+  margin-top: 8px;
   font-size: 10px;
   color: var(--muted-foreground, #71717a);
 }
@@ -228,10 +232,10 @@
 .mavity-ud-week {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
+  gap: 8px;
   align-items: end;
   height: 64px;
-  padding: 8px 10px 4px;
+  padding: 12px 12px 4px;
   border-radius: 10px;
   border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
   background: var(--muted, rgba(10, 10, 12, 0.025));

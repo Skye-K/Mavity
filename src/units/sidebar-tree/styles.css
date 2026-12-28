@@ -57,7 +57,7 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0 8px;
   border-radius: 6px;
   cursor: pointer;
@@ -65,7 +65,7 @@
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 1.5;
   color: inherit;
   opacity: 0.86;
   z-index: 2;
@@ -118,6 +118,8 @@
 .mavity-tree-label {
   flex: 1;
   min-width: 0;
+  line-height: 1.5;
+  padding: 2px 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -131,4 +133,54 @@
   border-radius: 999px;
   opacity: 0.6;
   background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+/* Per-project subfolder mode toggle pill (auto / on / off) */
+.mavity-proj-tree-btn {
+  position: absolute;
+  top: 0;
+  right: 54px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground, #71717a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 3;
+  opacity: 0.26;
+  transform: translateY(var(--mavity-y));
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.mavity-proj-tree-btn:hover {
+  opacity: 1 !important;
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+  color: var(--primary, #2f75c3);
+}
+
+.mavity-proj-tree-btn.mavity-pref-on {
+  opacity: 0.88;
+  color: var(--primary, #2f75c3);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+  border-color: color-mix(in srgb, var(--primary, #2f75c3) 26%, transparent);
+}
+
+.mavity-proj-tree-btn.mavity-pref-off {
+  opacity: 0.55;
+  color: var(--muted-foreground, #71717a);
+}
+
+.mavity-proj-tree-btn.mavity-pref-off::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 1.4px;
+  background: currentColor;
+  transform: rotate(-45deg);
+  border-radius: 1px;
 }

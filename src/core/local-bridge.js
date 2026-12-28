@@ -18,10 +18,13 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const os = require('os');
+const crypto = require('crypto');
 const { spawn, exec } = require('child_process');
 const { fetchCdpTargets } = require('./cdp-client');
 const { logger, LOGS_DIR } = require('./logger');
 const { syncItemsToICloud, discoverICloudCalendars } = require('./icloud-caldav');
+const vaultStore = require('./vault-store');
+const updater = require('./updater');
 const { buildIcs } = require('../units/calendar-sync/ics');
 const { parseMarkdownReminders } = require('../units/calendar-sync/markdown-parser');
 
@@ -35,6 +38,67 @@ const WATCHED_MD_FILE = path.join(DATA_DIR, 'watched-markdown.json');
 const PATH_MAP_FILE = path.join(DATA_DIR, 'project-paths.json');
 const LAN_CLIENTS_FILE = path.join(DATA_DIR, 'lan-clients.json');
 const WALLPAPER_META_FILE = path.join(DATA_DIR, 'custom-wallpaper.json');
+const CAL_SYNC_STATE_FILE = path.join(DATA_DIR, 'calendar-sync-state.json');
+
+function hashReminderItem(item) {
+  const payload = JSON.stringify([
+    String(item.title || ''),
+    String(item.dueAt || ''),
+    String(item.notes || ''),
+    String(item.sourceTitle || ''),
+    Boolean(item.done)
+  ]);
+  return crypto.createHash('sha1').update(payload).digest('hex').slice(0, 16);
+}
+
+function loadCalSyncState() {
+  const st = readJsonSafe(CAL_SYNC_STATE_FILE, null);
+  return {
+    items: (st && st.items && typeof st.items === 'object') ? st.items : {},
+    icloud: (st && st.icloud && typeof st.icloud === 'object') ? st.icloud : {}
+  };
+}
+
+/**
+ * Enrich reminder items with stable `_syncHash`, `sequence`, and `updatedAt`
+ * so unchanged items keep identical ICS fields and changed items increment SEQUENCE.
+ */
+function enrichItemsWithRevisions(items) {
+  const state = loadCalSyncState();
+  let dirty = false;
+  const nowIso = new Date().toISOString();
+
+  const enriched = (items || []).map((item) => {
+    const id = String(item.id || '');
+    const hash = hashReminderItem(item);
+    if (!id) return Object.assign({}, item, { _syncHash: hash, sequence: 0, updatedAt: nowIso });
+
+    const prev = state.items[id];
+    if (!prev) {
+      state.items[id] = { hash, sequence: 0, updatedAt: nowIso };
+      dirty = true;
+    } else if (prev.hash !== hash) {
+      state.items[id] = { hash, sequence: (prev.sequence || 0) + 1, updatedAt: nowIso };
+      dirty = true;
+    }
+    const rec = state.items[id];
+    return Object.assign({}, item, {
+      _syncHash: rec.hash,
+      sequence: rec.sequence || 0,
+      updatedAt: rec.updatedAt || nowIso
+    });
+  });
+
+  if (dirty) writeJsonSafe(CAL_SYNC_STATE_FILE, state);
+  return enriched;
+}
+
+function buildFeedEtag(items, mode, calName) {
+  const sig = [mode, calName || '']
+    .concat((items || []).map((i) => `${i.id || ''}:${i._syncHash || ''}:${i.sequence || 0}`))
+    .join('|');
+  return '"mavity-' + crypto.createHash('sha1').update(sig).digest('hex').slice(0, 20) + '"';
+}
 
 const VIDEO_MIMES = {
   '.mp4': 'video/mp4',
@@ -216,14 +280,22 @@ async function syncAllToICloud(syncCfg, items) {
   const ic = syncCfg.icloud;
   if (!ic || !ic.enabled || !ic.appleId || !ic.appPassword) return { skipped: true };
   try {
-    const res = await syncItemsToICloud(ic, items, syncCfg.calendarName);
+    const state = loadCalSyncState();
+    const enriched = enrichItemsWithRevisions(items);
+    const res = await syncItemsToICloud(ic, enriched, syncCfg.calendarName, state.icloud);
+    if (res && res.nextHashes) {
+      state.icloud = res.nextHashes;
+      writeJsonSafe(CAL_SYNC_STATE_FILE, state);
+    }
     if (res && res.discoveredEventUrl && !ic.calendarUrl) {
       ic.calendarUrl = res.discoveredEventUrl;
     }
     if (res && res.discoveredTodoUrl && !ic.remindersUrl) {
       ic.remindersUrl = res.discoveredTodoUrl;
     }
-    console.log(`[Mavity:icloud] Synced ${res.okCount} item(s) to iCloud (${res.errCount} failed).`);
+    console.log(
+      `[Mavity:icloud] Incremental sync: ${res.okCount} updated, ${res.skippedCount || 0} unchanged, ${res.deletedCount || 0} deleted (${res.errCount} failed).`
+    );
     return res;
   } catch (err) {
     console.warn(`[Mavity:icloud] Sync error: ${err.message}`);
@@ -570,6 +642,299 @@ async function applyZoomToEmbeddedBrowsers(cdpConfig, zoomSetting, bridgePort = 
   };
 }
 
+async function fillCredentialsOnEmbeddedBrowser(cdpConfig, entry, targetUrl = '') {
+  const pages = await listEmbeddedBrowserTargets(cdpConfig);
+  if (pages.length === 0) return { ok: false, error: 'No embedded browser tab open' };
+
+  const pickHost = (u) => {
+    try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ''; }
+  };
+
+  let matchingPages = pages.filter((p) => vaultStore.domainMatches(entry.domain, pickHost(p.url)));
+  if (targetUrl) {
+    const exact = matchingPages.filter((p) => p.url === targetUrl);
+    if (exact.length > 0) matchingPages = exact;
+  }
+  if (matchingPages.length === 0) {
+    return { ok: false, error: 'Current browser tab domain does not match ' + entry.domain };
+  }
+
+  const uJson = JSON.stringify(String(entry.username || ''));
+  const pJson = JSON.stringify(String(entry.password || ''));
+
+  const expr = `
+    (function mavityVaultFill() {
+      const userVal = ${uJson};
+      const passVal = ${pJson};
+
+      function isVisible(el) {
+        if (!el || el.disabled || el.readOnly) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 10 || r.height < 10) return false;
+        const cs = getComputedStyle(el);
+        return cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0';
+      }
+
+      function setNativeValue(input, val) {
+        const proto = window.HTMLInputElement && window.HTMLInputElement.prototype;
+        const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+        if (desc && typeof desc.set === 'function') {
+          desc.set.call(input, val);
+        } else {
+          input.value = val;
+        }
+        input.dispatchEvent(new Event('focus', { bubbles: true }));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      function fillInDoc(doc) {
+        let filledUser = false;
+        let filledPass = false;
+        const inputs = Array.from(doc.querySelectorAll('input')).filter(isVisible);
+        const passInputs = inputs.filter((el) => (el.type || '').toLowerCase() === 'password');
+        const passEl = passInputs[0] || null;
+
+        let userEl = null;
+        if (passEl) {
+          const scope = passEl.form || passEl.closest('form, [role="dialog"], .login, .auth, main') || doc;
+          const scopedInputs = Array.from(scope.querySelectorAll('input')).filter(isVisible);
+          const idx = scopedInputs.indexOf(passEl);
+          for (let i = (idx > 0 ? idx - 1 : scopedInputs.length - 1); i >= 0; i--) {
+            const t = (scopedInputs[i].type || 'text').toLowerCase();
+            if (['text', 'email', 'tel', 'search'].includes(t) && scopedInputs[i] !== passEl) {
+              userEl = scopedInputs[i];
+              break;
+            }
+          }
+        }
+        if (!userEl) {
+          userEl = inputs.find((el) => {
+            const t = (el.type || 'text').toLowerCase();
+            if (!['text', 'email', 'tel'].includes(t)) return false;
+            const hint = [el.name, el.id, el.autocomplete, el.placeholder, el.getAttribute('aria-label')].join(' ');
+            return /user|account|email|mail|phone|mobile|login|账号|帐号|手机|邮箱|用户名/i.test(hint);
+          }) || null;
+        }
+
+        if (userEl && userVal) {
+          userEl.focus();
+          setNativeValue(userEl, userVal);
+          filledUser = true;
+        }
+        if (passEl && passVal) {
+          passEl.focus();
+          setNativeValue(passEl, passVal);
+          filledPass = true;
+        }
+        return { filledUser, filledPass };
+      }
+
+      let res = fillInDoc(document);
+      if (!res.filledUser && !res.filledPass) {
+        const frames = Array.from(document.querySelectorAll('iframe'));
+        for (const f of frames) {
+          try {
+            if (f.contentDocument) {
+              const r = fillInDoc(f.contentDocument);
+              if (r.filledUser || r.filledPass) {
+                res = r;
+                break;
+              }
+            }
+          } catch (_) {}
+        }
+      }
+      return JSON.stringify(res);
+    })();
+  `;
+
+  let filledTabs = 0;
+  for (const p of matchingPages) {
+    const ok = await evalOnTargetWs(p.webSocketDebuggerUrl, expr);
+    if (ok) filledTabs++;
+  }
+  return { ok: filledTabs > 0, filledTabs };
+}
+
+async function startManualPickFillOnEmbeddedBrowser(cdpConfig, entry, locale = 'zh') {
+  const pages = await listEmbeddedBrowserTargets(cdpConfig);
+  if (pages.length === 0) return { ok: false, error: 'No embedded browser tab open' };
+
+  const pickHost = (u) => {
+    try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ''; }
+  };
+  const matchingPages = pages.filter((p) => vaultStore.domainMatches(entry.domain, pickHost(p.url)));
+  if (matchingPages.length === 0) {
+    return { ok: false, error: 'Current browser tab domain does not match ' + entry.domain };
+  }
+
+  const uJson = JSON.stringify(String(entry.username || ''));
+  const pJson = JSON.stringify(String(entry.password || ''));
+  const isZh = locale === 'zh';
+
+  const expr = `
+    (function startMavityManualVaultPicker() {
+      if (window.__MAVITY_VAULT_PICKER__ && typeof window.__MAVITY_VAULT_PICKER__.cancel === 'function') {
+        window.__MAVITY_VAULT_PICKER__.cancel();
+      }
+
+      const steps = [];
+      const userVal = ${uJson};
+      const passVal = ${pJson};
+      const isZh = ${JSON.stringify(isZh)};
+      if (userVal) steps.push({ key: 'user', val: userVal, label: isZh ? '账号输入框' : 'Username input' });
+      if (passVal) steps.push({ key: 'pass', val: passVal, label: isZh ? '密码输入框' : 'Password input' });
+      if (steps.length === 0) return 'empty';
+
+      let stepIdx = 0;
+      let hoveredEl = null;
+      let prevOutline = '';
+      let prevOutlineOffset = '';
+
+      function setNativeValue(el, val) {
+        if (el.isContentEditable) {
+          el.focus();
+          el.textContent = val;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
+        const proto = el.tagName === 'TEXTAREA'
+          ? window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype
+          : window.HTMLInputElement && window.HTMLInputElement.prototype;
+        const desc = proto && Object.getOwnPropertyDescriptor(proto, 'value');
+        if (desc && typeof desc.set === 'function') {
+          desc.set.call(el, val);
+        } else {
+          el.value = val;
+        }
+        el.dispatchEvent(new Event('focus', { bubbles: true }));
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      function clearHighlight() {
+        if (hoveredEl) {
+          try {
+            hoveredEl.style.outline = prevOutline;
+            hoveredEl.style.outlineOffset = prevOutlineOffset;
+          } catch (_) {}
+          hoveredEl = null;
+        }
+      }
+
+      const banner = document.createElement('div');
+      banner.id = 'mavity-vault-picker-banner';
+      banner.style.cssText =
+        'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;' +
+        'display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;' +
+        'background:rgba(20,24,22,0.92);color:#fff;font:500 12px/1.3 -apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,sans-serif;' +
+        'box-shadow:0 8px 28px rgba(0,0,0,0.3);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.16);';
+
+      const msgSpan = document.createElement('span');
+      const skipBtn = document.createElement('button');
+      skipBtn.type = 'button';
+      skipBtn.textContent = isZh ? '跳过此项' : 'Skip';
+      skipBtn.style.cssText = 'border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.1);color:#fff;border-radius:999px;padding:3px 9px;font-size:11px;cursor:pointer;';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = isZh ? '取消 (Esc)' : 'Cancel (Esc)';
+      cancelBtn.style.cssText = 'border:none;background:transparent;color:#cbd5e1;font-size:11px;cursor:pointer;';
+
+      banner.appendChild(msgSpan);
+      banner.appendChild(skipBtn);
+      banner.appendChild(cancelBtn);
+      (document.body || document.documentElement).appendChild(banner);
+
+      function updateBanner() {
+        const cur = steps[stepIdx];
+        if (!cur) return cleanup();
+        msgSpan.textContent = isZh
+          ? ('Mavity 手动填充 (' + (stepIdx + 1) + '/' + steps.length + ')：请点击页面上的「' + cur.label + '」')
+          : ('Mavity Pick (' + (stepIdx + 1) + '/' + steps.length + '): Click the ' + cur.label);
+        skipBtn.style.display = stepIdx < steps.length - 1 ? 'inline-block' : 'none';
+      }
+
+      function findEditableTarget(node) {
+        if (!node || banner.contains(node)) return null;
+        if (node.matches && node.matches('input, textarea, [contenteditable="true"]')) return node;
+        return node.closest ? node.closest('input, textarea, [contenteditable="true"]') : null;
+      }
+
+      function onMouseOver(ev) {
+        const target = findEditableTarget(ev.target);
+        if (target === hoveredEl) return;
+        clearHighlight();
+        if (target) {
+          hoveredEl = target;
+          prevOutline = target.style.outline;
+          prevOutlineOffset = target.style.outlineOffset;
+          target.style.outline = '2px solid #22c55e';
+          target.style.outlineOffset = '2px';
+        }
+      }
+
+      function onClick(ev) {
+        if (banner.contains(ev.target)) return;
+        const target = findEditableTarget(ev.target);
+        if (!target) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const cur = steps[stepIdx];
+        if (cur) {
+          clearHighlight();
+          target.focus();
+          setNativeValue(target, cur.val);
+        }
+        stepIdx++;
+        if (stepIdx >= steps.length) {
+          cleanup();
+        } else {
+          updateBanner();
+        }
+      }
+
+      function onKeyDown(ev) {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          cleanup();
+        }
+      }
+
+      function cleanup() {
+        clearHighlight();
+        document.removeEventListener('mouseover', onMouseOver, true);
+        document.removeEventListener('click', onClick, true);
+        window.removeEventListener('keydown', onKeyDown, true);
+        banner.remove();
+        delete window.__MAVITY_VAULT_PICKER__;
+      }
+
+      skipBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        stepIdx++;
+        if (stepIdx >= steps.length) cleanup();
+        else updateBanner();
+      });
+      cancelBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        cleanup();
+      });
+
+      document.addEventListener('mouseover', onMouseOver, true);
+      document.addEventListener('click', onClick, true);
+      window.addEventListener('keydown', onKeyDown, true);
+      window.__MAVITY_VAULT_PICKER__ = { cancel: cleanup };
+      updateBanner();
+      return 'started';
+    })();
+  `;
+
+  const ok = await evalOnTargetWs(matchingPages[0].webSocketDebuggerUrl, expr);
+  return { ok };
+}
+
 function startLocalBridge(config = {}) {
   const syncCfg = Object.assign(
     { port: 37821, calendarName: 'Mavity Reminders', syncIntervalMinutes: 15, icloud: { enabled: false } },
@@ -745,6 +1110,41 @@ function startLocalBridge(config = {}) {
     const pathname = parsedUrl.pathname;
 
     try {
+      // --- Official Release Auto-Update Endpoints ---
+      if (req.method === 'GET' && pathname === '/api/update/check') {
+        const enabled = config.runtime?.autoUpdate !== false;
+        if (!enabled) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: true, disabled: true, currentVersion: updater.getLocalVersion(), hasUpdate: false }));
+        }
+        const force = parsedUrl.searchParams.get('force') === '1';
+        const info = await updater.checkForUpdates(force);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify(info));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/update/apply') {
+        const enabled = config.runtime?.autoUpdate !== false;
+        if (!enabled) {
+          res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Updater disabled in local config' }));
+        }
+        const result = await updater.applyUpdate();
+        if (result && result.ok) {
+          // Trigger fresh re-injection with the newly updated code
+          try {
+            spawn(process.execPath, [path.join(ROOT_DIR, 'scripts', 'launch.js'), '--once'], {
+              cwd: ROOT_DIR,
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true
+            }).unref();
+          } catch (_) {}
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(result));
+      }
+
       // --- Built-in Static Assets Endpoint (e.g. sponsor QR images in assets/) ---
       if (req.method === 'GET' && pathname.startsWith('/api/assets/')) {
         const relName = path.basename(decodeURIComponent(pathname.slice('/api/assets/'.length)));
@@ -866,6 +1266,71 @@ function startLocalBridge(config = {}) {
         return fs.createReadStream(meta.filePath).pipe(res);
       }
 
+      // --- Embedded Browser Encrypted Credential Vault Endpoints ---
+      if (req.method === 'GET' && pathname === '/api/vault/status') {
+        const pages = await listEmbeddedBrowserTargets(config.cdp);
+        const hosts = pages.map((p) => {
+          try { return new URL(p.url).hostname.toLowerCase(); } catch (_) { return ''; }
+        }).filter(Boolean);
+        const activeHost = hosts[0] || '';
+        const entries = vaultStore.listSanitized(activeHost);
+        const matchingCount = entries.filter((e) => hosts.some((h) => vaultStore.domainMatches(e.domain, h))).length;
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({
+          ok: true,
+          hasBrowserTab: pages.length > 0,
+          activeHost,
+          activeHosts: Array.from(new Set(hosts)),
+          matchingCount,
+          engine: vaultStore.getEngineName(),
+          entries
+        }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/save') {
+        const body = await readJsonBody(req);
+        const id = vaultStore.upsertEntry({
+          id: body.id || '',
+          domain: body.domain || '',
+          label: body.label || '',
+          username: body.username || '',
+          password: body.password || ''
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, id }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/delete') {
+        const body = await readJsonBody(req);
+        const deleted = vaultStore.deleteEntry(String(body.id || ''));
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, deleted }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/fill') {
+        const body = await readJsonBody(req);
+        const secret = vaultStore.getSecretById(String(body.id || ''));
+        if (!secret) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Credential not found' }));
+        }
+        const result = await fillCredentialsOnEmbeddedBrowser(config.cdp, secret, body.targetUrl || '');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(result));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/vault/pick-fill') {
+        const body = await readJsonBody(req);
+        const secret = vaultStore.getSecretById(String(body.id || ''));
+        if (!secret) {
+          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Credential not found' }));
+        }
+        const result = await startManualPickFillOnEmbeddedBrowser(config.cdp, secret, body.locale || 'zh');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(result));
+      }
+
       // --- Embedded Browser Zoom Endpoints ---
       if (req.method === 'GET' && pathname === '/api/browser/status') {
         const pages = await listEmbeddedBrowserTargets(config.cdp);
@@ -926,6 +1391,173 @@ function startLocalBridge(config = {}) {
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ ok: true, tasks: merged }));
+      }
+
+      // --- Theme State Persistence (survives Antigravity random localhost port changes) ---
+      if (req.method === 'GET' && pathname === '/api/theme/state') {
+        const saved = readJsonSafe(path.join(DATA_DIR, 'theme-state.json'), null);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({ ok: true, state: saved }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/theme/state') {
+        const body = await readJsonBody(req);
+        if (body && typeof body === 'object') {
+          writeJsonSafe(path.join(DATA_DIR, 'theme-state.json'), body);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true }));
+      }
+
+      // --- Quota Monitor State Persistence (per-account, survives random localhost port changes) ---
+      if (req.method === 'GET' && pathname === '/api/quota/state') {
+        const acct = String(parsedUrl.searchParams.get('account') || 'default').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64) || 'default';
+        const store = readJsonSafe(path.join(DATA_DIR, 'quota-state.json'), null);
+        const saved = (store && store.accounts && store.accounts[acct]) ? store.accounts[acct] : null;
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({ ok: true, account: acct, state: saved }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/quota/state') {
+        const acct = String(parsedUrl.searchParams.get('account') || 'default').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 64) || 'default';
+        const body = await readJsonBody(req);
+        if (body && typeof body === 'object') {
+          const filePath = path.join(DATA_DIR, 'quota-state.json');
+          const store = readJsonSafe(filePath, {});
+          const nextStore = (store && typeof store === 'object' && store.accounts && typeof store.accounts === 'object')
+            ? store
+            : { accounts: {} };
+          nextStore.accounts[acct] = body;
+          writeJsonSafe(filePath, nextStore);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, account: acct }));
+      }
+
+      // --- Full Conversation Outline from Local Transcript (bypasses virtual-scroll DOM truncation) ---
+      if (req.method === 'GET' && pathname === '/api/chat/outline') {
+        const convId = String(parsedUrl.searchParams.get('convId') || '').trim();
+        if (!/^[a-f0-9-]{8,64}$/i.test(convId)) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Invalid convId' }));
+        }
+        const transcriptPath = path.join(os.homedir(), '.gemini', 'antigravity', 'brain', convId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (!fs.existsSync(transcriptPath)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({ ok: true, convId, source: 'none', turns: [] }));
+        }
+        try {
+          const raw = fs.readFileSync(transcriptPath, 'utf8');
+          const lines = raw.split(/\r?\n/);
+          const turns = [];
+          for (let i = 0; i < lines.length; i++) {
+            const ln = lines[i].trim();
+            if (!ln || ln[0] !== '{') continue;
+            let obj;
+            try { obj = JSON.parse(ln); } catch (_) { continue; }
+            if (obj.type !== 'USER_INPUT') continue;
+            if (obj.source && obj.source !== 'USER_EXPLICIT') continue;
+            let content = String(obj.content || '');
+            const reqMatch = content.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i);
+            if (reqMatch) content = reqMatch[1];
+            const clean = content.trim().replace(/\s+/g, ' ');
+            if (!clean) continue;
+            const idx = turns.length;
+            turns.push({
+              idx,
+              key: idx + ':' + clean.slice(0, 32),
+              text: clean.slice(0, 120),
+              matchPrefix: clean.slice(0, 40),
+              createdAt: obj.created_at || ''
+            });
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({ ok: true, convId, source: 'transcript', turns }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: err.message }));
+        }
+      }
+
+      // --- Exact Conversation Context Window & Token Stats from Local Transcript ---
+      if (req.method === 'GET' && pathname === '/api/chat/context') {
+        const convId = String(parsedUrl.searchParams.get('convId') || '').trim();
+        if (!/^[a-f0-9-]{8,64}$/i.test(convId)) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Invalid convId' }));
+        }
+        const transcriptPath = path.join(os.homedir(), '.gemini', 'antigravity', 'brain', convId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (!fs.existsSync(transcriptPath)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({ ok: true, convId, source: 'none' }));
+        }
+        try {
+          const raw = fs.readFileSync(transcriptPath, 'utf8');
+          const lines = raw.split(/\r?\n/);
+          let userTurns = 0;
+          let aiTurns = 0;
+          let maxStep = 0;
+          let lastModel = '';
+          let contextTokens = 0;
+          let cacheReadTokens = 0;
+          let inputTokens = 0;
+          let toolChars = 0;
+          let proseChars = 0;
+
+          for (let i = 0; i < lines.length; i++) {
+            const ln = lines[i].trim();
+            if (!ln || ln[0] !== '{') continue;
+            let obj;
+            try { obj = JSON.parse(ln); } catch (_) { continue; }
+            if (typeof obj.step_index === 'number' && obj.step_index + 1 > maxStep) {
+              maxStep = obj.step_index + 1;
+            }
+            const cLen = typeof obj.content === 'string' ? obj.content.length : 0;
+            if (obj.type === 'USER_INPUT' && (!obj.source || obj.source === 'USER_EXPLICIT')) {
+              userTurns += 1;
+              proseChars += cLen;
+            } else if (obj.type === 'PLANNER_RESPONSE') {
+              aiTurns += 1;
+              proseChars += cLen;
+              if (obj.model) lastModel = String(obj.model);
+              const inp = Number(obj.input_tokens) || 0;
+              const cache = Number(obj.cache_read_tokens) || 0;
+              const out = Number(obj.output_tokens) || 0;
+              if (inp + cache + out > 0) {
+                inputTokens = inp;
+                cacheReadTokens = cache;
+                contextTokens = inp + cache + out;
+              }
+            } else if (obj.type === 'GENERIC') {
+              toolChars += cLen;
+            }
+          }
+
+          const totalChars = proseChars + toolChars;
+          const noisePct = totalChars > 0 ? Math.min(100, Math.round((toolChars / totalChars) * 100)) : 0;
+          const windowTokens = /claude|sonnet|opus|haiku/i.test(lastModel) ? 200000 : 1000000;
+          const fillPct = Math.min(100, Math.round((contextTokens / windowTokens) * 100));
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({
+            ok: true,
+            convId,
+            source: 'transcript',
+            model: lastModel,
+            contextTokens,
+            windowTokens,
+            fillPct,
+            userTurns,
+            aiTurns,
+            totalSteps: maxStep,
+            noisePct,
+            cacheReadTokens,
+            inputTokens
+          }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: err.message }));
+        }
       }
 
       // --- Third-Party Plugin Theme Sync Endpoint ---
@@ -1019,28 +1651,28 @@ function startLocalBridge(config = {}) {
         }));
       }
 
-      if (req.method === 'GET' && pathname === '/mavity.ics') {
+      if (req.method === 'GET' && (pathname === '/mavity.ics' || pathname === '/mavity-reminders.ics')) {
         recordClientSync(req);
         reloadWatchedMarkdown(false);
-        const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
+        const mode = pathname === '/mavity-reminders.ics' ? 'vtodo' : 'vevent';
+        const activeItems = enrichItemsWithRevisions(
+          getAllActiveAndDoneReminders().filter((i) => !i.done)
+        );
+        const etag = buildFeedEtag(activeItems, mode, syncCfg.calendarName);
+        const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+        if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === 'W/' + etag)) {
+          res.writeHead(304, {
+            'ETag': etag,
+            'Cache-Control': 'no-cache, must-revalidate'
+          });
+          return res.end();
+        }
         res.writeHead(200, {
           'Content-Type': 'text/calendar; charset=utf-8',
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
+          'ETag': etag,
+          'Cache-Control': 'no-cache, must-revalidate'
         });
-        return res.end(buildIcs(allItems, 'vevent', syncCfg.calendarName));
-      }
-
-      if (req.method === 'GET' && pathname === '/mavity-reminders.ics') {
-        recordClientSync(req);
-        reloadWatchedMarkdown(false);
-        const allItems = getAllActiveAndDoneReminders().filter((i) => !i.done);
-        res.writeHead(200, {
-          'Content-Type': 'text/calendar; charset=utf-8',
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
-        });
-        return res.end(buildIcs(allItems, 'vtodo', syncCfg.calendarName));
+        return res.end(buildIcs(activeItems, mode, syncCfg.calendarName));
       }
 
       if (req.method === 'POST' && pathname === '/api/reminders') {

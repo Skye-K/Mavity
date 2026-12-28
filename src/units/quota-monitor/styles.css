@@ -1,0 +1,336 @@
+/* Mavity Unit: Quota Monitor (A1) */
+
+#mavity-quota-fab {
+  order: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--foreground, #111827);
+  background: var(--mavity-surface-solid, var(--background, rgba(255, 255, 255, 0.92)));
+  border: 1px solid color-mix(in srgb, var(--border, #d1d5db) 82%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.14s ease, border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+#mavity-quota-fab:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--primary, #2563eb) 55%, var(--border, #d1d5db));
+}
+
+#mavity-quota-fab .mavity-qm-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #10b981;
+  flex-shrink: 0;
+}
+
+#mavity-quota-fab.mavity-qm-warn {
+  border-color: rgba(217, 119, 6, 0.5);
+  color: #b45309;
+}
+
+.dark #mavity-quota-fab.mavity-qm-warn {
+  color: #fbbf24;
+}
+
+#mavity-quota-fab.mavity-qm-warn .mavity-qm-dot {
+  background: #f59e0b;
+}
+
+#mavity-quota-fab.mavity-qm-crit {
+  border-color: rgba(220, 38, 38, 0.58);
+  color: #b91c1c;
+  animation: mavity-qm-pulse 2s ease-in-out infinite;
+}
+
+.dark #mavity-quota-fab.mavity-qm-crit {
+  color: #f87171;
+}
+
+#mavity-quota-fab.mavity-qm-crit .mavity-qm-dot {
+  background: #ef4444;
+}
+
+@keyframes mavity-qm-pulse {
+  0%, 100% { box-shadow: 0 2px 8px rgba(239, 68, 68, 0.14); }
+  50% { box-shadow: 0 2px 14px rgba(239, 68, 68, 0.34); }
+}
+
+#mavity-quota-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 48px;
+  z-index: 2147483644;
+  width: 348px;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--mavity-surface-solid, var(--background, #ffffff));
+  color: var(--foreground, #111827);
+  border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 88%, transparent);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+  padding: 16px;
+  font-family: inherit;
+  font-size: 12px;
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#mavity-quota-panel.mavity-open {
+  display: flex;
+}
+
+.mavity-qm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 12px;
+  margin-bottom: -4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 75%, transparent);
+}
+
+.mavity-qm-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mavity-qm-title .mavity-icon {
+  color: var(--primary, #2563eb);
+}
+
+.mavity-qm-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground, #6b7280);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mavity-qm-close:hover {
+  background: var(--secondary, rgba(128, 128, 128, 0.12));
+  color: var(--foreground);
+}
+
+.mavity-qm-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--secondary, #f3f4f6) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 65%, transparent);
+}
+
+.mavity-qm-model-label {
+  font-size: 11px;
+  color: var(--muted-foreground, #6b7280);
+}
+
+.mavity-qm-model-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mavity-qm-tiers {
+  display: inline-flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--background, #fff) 65%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 75%, transparent);
+}
+
+.mavity-qm-tier-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground, #6b7280);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 3px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.mavity-qm-tier-btn.mavity-active {
+  background: var(--primary, #2563eb);
+  color: var(--primary-foreground, #ffffff);
+}
+
+.mavity-qm-pools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mavity-qm-pool {
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--secondary, #f3f4f6) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 70%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mavity-qm-pool.mavity-qm-active-pool {
+  border-color: color-mix(in srgb, var(--primary, #2563eb) 45%, var(--border, #e5e7eb));
+}
+
+.mavity-qm-pool-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mavity-qm-pool-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mavity-qm-pool-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mavity-qm-pool-pct.mavity-ok { color: #10b981; }
+.mavity-qm-pool-pct.mavity-warn { color: #d97706; }
+.mavity-qm-pool-pct.mavity-crit { color: #dc2626; }
+.dark .mavity-qm-pool-pct.mavity-warn { color: #fbbf24; }
+.dark .mavity-qm-pool-pct.mavity-crit { color: #f87171; }
+
+.mavity-qm-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border, #e5e7eb) 75%, transparent);
+  overflow: hidden;
+}
+
+.mavity-qm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease, background 0.2s ease;
+  background: var(--primary, #10b981);
+}
+
+.mavity-qm-bar-fill.mavity-warn { background: #f59e0b; }
+.mavity-qm-bar-fill.mavity-crit { background: #ef4444; }
+
+.mavity-qm-pool-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted-foreground, #6b7280);
+  font-variant-numeric: tabular-nums;
+}
+
+.mavity-qm-notice {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #b91c1c;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dark .mavity-qm-notice {
+  color: #fca5a5;
+}
+
+.mavity-qm-calibrate {
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--secondary, #f3f4f6) 45%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--border, #d1d5db) 85%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mavity-qm-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mavity-qm-cal-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mavity-qm-cal-hint {
+  font-size: 10.5px;
+  color: var(--muted-foreground, #6b7280);
+}
+
+.mavity-qm-cal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mavity-qm-slider {
+  flex: 1;
+  accent-color: var(--primary, #2563eb);
+  cursor: pointer;
+}
+
+.mavity-qm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border, #d1d5db) 85%, transparent);
+  background: var(--mavity-surface-solid, var(--background, #fff));
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.mavity-qm-btn:hover {
+  border-color: var(--primary, #2563eb);
+  background: color-mix(in srgb, var(--primary, #2563eb) 10%, transparent);
+}

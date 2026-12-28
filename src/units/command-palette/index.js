@@ -82,14 +82,40 @@ function detectActiveProjectName() {
 }
 
 function collectSidebarConversations() {
+  const domMap = new Map();
   const rows = Array.from(document.querySelectorAll('[data-testid="conversation-row-sidebar"]'));
+  for (const row of rows) {
+    const cid = row.getAttribute('data-cascade-id') || '';
+    const title = (row.innerText || row.textContent || '').trim().split('\n')[0].trim();
+    if (cid) domMap.set(cid, { cid, title, el: row });
+  }
+
+  // Prefer authoritative full conversation index from Antigravity Redux store (bypasses virtual scroll!)
+  const st = window.__MAVITY__ && typeof window.__MAVITY__.getHostState === 'function'
+    ? window.__MAVITY__.getHostState()
+    : null;
+  const summaries = st && st.trajectorySummaries && st.trajectorySummaries.summaries;
+  if (summaries && typeof summaries === 'object') {
+    const entries = Object.entries(summaries)
+      .filter(([, s]) => s && (s.summary || (s.annotations && s.annotations.title)))
+      .map(([cid, s]) => {
+        const title = String((s.annotations && s.annotations.title) || s.summary || '').trim();
+        const modSec = Number(s.lastModifiedTime && s.lastModifiedTime.seconds) || 0;
+        const dom = domMap.get(cid);
+        return { cid, title, modSec, el: dom ? dom.el : null };
+      })
+      .sort((a, b) => b.modSec - a.modSec);
+    if (entries.length > 0) return entries.slice(0, 150);
+  }
+
   const seen = new Set();
   const list = [];
   for (const row of rows) {
     const title = (row.innerText || row.textContent || '').trim().split('\n')[0].trim();
+    const cid = row.getAttribute('data-cascade-id') || '';
     if (!title || seen.has(title)) continue;
     seen.add(title);
-    list.push({ title, el: row });
+    list.push({ cid, title, el: row });
   }
   return list.slice(0, 40);
 }
@@ -219,6 +245,13 @@ function mount(ctx) {
           if (conv.el && document.contains(conv.el)) {
             const clickable = conv.el.querySelector('a, button') || conv.el;
             clickable.click();
+            return;
+          }
+          if (conv.cid) {
+            const link = document.querySelector('a[href*="/c/' + conv.cid + '"]');
+            if (link) { link.click(); return; }
+            window.history.pushState(window.history.state, '', '/c/' + conv.cid);
+            window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
           }
         }
       });

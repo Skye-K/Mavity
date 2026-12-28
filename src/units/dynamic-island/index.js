@@ -179,6 +179,95 @@ function getActiveShimmerText(convView) {
   return activeText.slice(0, 64);
 }
 
+let cachedReduxStore = null;
+
+function findReduxStore() {
+  if (cachedReduxStore && typeof cachedReduxStore.getState === 'function') {
+    return cachedReduxStore;
+  }
+  const anchor =
+    document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id]') ||
+    document.querySelector('[data-testid="conversation-list-sidebar"]') ||
+    document.getElementById('root');
+  if (!anchor) return null;
+  const fk = Object.keys(anchor).find((k) => k.startsWith('__reactFiber$'));
+  if (!fk) return null;
+  let cur = anchor[fk];
+  for (let d = 0; d < 32 && cur; d++, cur = cur.return) {
+    let dep = cur.dependencies && cur.dependencies.firstContext;
+    while (dep) {
+      const val = dep.memoizedValue;
+      if (val && val.store && typeof val.store.getState === 'function') {
+        cachedReduxStore = val.store;
+        return cachedReduxStore;
+      }
+      dep = dep.next;
+    }
+  }
+  return null;
+}
+
+function toIdList(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  if (val instanceof Set) return Array.from(val);
+  if (val instanceof Map) return Array.from(val.keys());
+  if (typeof val === 'object') return Object.keys(val);
+  return [];
+}
+
+/**
+ * Scan Antigravity's live Redux trajectorySummaries store so running/waiting tasks
+ * remain tracked even when virtualized sidebar rows scroll out of view or sidebar is collapsed.
+ */
+function mergeReduxLiveTasks(live, blocked, activeId, activeBlockerReason) {
+  const store = findReduxStore();
+  if (!store) return;
+  let st;
+  try { st = store.getState(); } catch (_) { return; }
+  const ts = st && st.trajectorySummaries;
+  if (!ts) return;
+
+  const summaries = ts.summaries || {};
+  const indexes = ts.indexes || {};
+  const waitingSet = new Set(toIdList(indexes.hasWaitingSteps));
+  const activeSet = new Set(toIdList(indexes.active).concat(toIdList(ts.pendingWorking)));
+
+  // Also check waitingSet entries
+  const candidateIds = new Set([...waitingSet, ...activeSet]);
+  for (const id of candidateIds) {
+    if (!id) continue;
+    if (id === activeId && activeBlockerReason) continue;
+    if (blocked.has(id)) continue;
+
+    const sum = summaries[id];
+    const title = (sum && (sum.summary || (sum.annotations && sum.annotations.title))) ||
+      (live.get(id) && live.get(id).title) ||
+      'Conversation';
+    const isWaiting = waitingSet.has(id) || Boolean(sum && Array.isArray(sum.waitingSteps) && sum.waitingSteps.length > 0);
+    const isRunning = activeSet.has(id) || Boolean(sum && (sum.status === 2 || sum.notFullyIdle || sum.hasRunningSubagents || (sum.backgroundTaskCount > 0)));
+
+    if (!isWaiting && !isRunning) continue;
+
+    const existing = live.get(id);
+    if (existing) {
+      if (isWaiting) existing.status = 'waiting';
+      if (!existing.title || existing.title === 'Conversation') existing.title = title;
+    } else {
+      let subtext = '';
+      if (sum && sum.hasRunningSubagents) subtext = 'Subagent running';
+      else if (sum && sum.backgroundTaskCount > 0) subtext = sum.backgroundTaskCount + ' background task(s)';
+      live.set(id, {
+        id,
+        title: String(title).trim() || 'Conversation',
+        status: isWaiting ? 'waiting' : 'running',
+        subtext,
+        el: null
+      });
+    }
+  }
+}
+
 function scanLiveTasks() {
   const live = new Map();
   const blocked = new Map();
@@ -225,6 +314,9 @@ function scanLiveTasks() {
       live.set(id, { id, title, status: 'running', subtext, el: row });
     }
   });
+
+  // Authoritative Redux merge: never lose running/waiting tasks when sidebar virtual-scroll unmounts them
+  mergeReduxLiveTasks(live, blocked, activeId, activeBlockerReason);
 
   if (activeId) {
     if (activeBlockerReason) {
@@ -407,9 +499,20 @@ function mount(ctx) {
   function resolveThemeColors() {
     try {
       const cs = window.getComputedStyle(document.documentElement);
-      const pick = (v, fb) => (cs.getPropertyValue(v) || '').trim() || fb;
+      const isUsable = (val) => {
+        const s = String(val || '').trim().toLowerCase();
+        return Boolean(s && s !== 'transparent' && s !== 'rgba(0, 0, 0, 0)' && s !== 'none');
+      };
+      const pick = (...vars) => {
+        const fb = vars.pop();
+        for (const v of vars) {
+          const val = (cs.getPropertyValue(v) || '').trim();
+          if (isUsable(val)) return val;
+        }
+        return fb;
+      };
       return {
-        bg: pick('--sidebar', pick('--background', '#f4f6f0')),
+        bg: pick('--mavity-surface-solid', '--sidebar', '--background', '#f4f6f0'),
         fg: pick('--foreground', '#18241c'),
         primary: pick('--primary', '#3e7a55'),
         muted: pick('--muted-foreground', '#6e7c72')
@@ -819,6 +922,13 @@ function mount(ctx) {
     if (convView) layoutObserver.observe(convView);
   }
   document.body.appendChild(dock);
+  let storeDebounceTimer = null;
+  const unsubStore = typeof ctx.subscribeHostStore === 'function'
+    ? ctx.subscribeHostStore(() => {
+        clearTimeout(storeDebounceTimer);
+        storeDebounceTimer = setTimeout(pollAndUpdate, 140);
+      })
+    : () => {};
   const pollTimer = setInterval(pollAndUpdate, cfg.pollIntervalMs);
   const rotateTimer = setInterval(() => {
     if (autoRotate && !expanded) {
@@ -833,6 +943,7 @@ function mount(ctx) {
     collapse: () => { expanded = false; render(); },
     toggle: () => { expanded = !expanded; render(); },
     jump: (id, title) => jumpToConversation(id, title),
+    syncTheme: () => pushDesktopIslandState(),
     demo: runDemo
   };
 
@@ -841,6 +952,8 @@ function mount(ctx) {
       clearInterval(pollTimer);
       clearInterval(rotateTimer);
       clearTimeout(bumpTimer);
+      clearTimeout(storeDebounceTimer);
+      try { unsubStore(); } catch (_) {}
       demoTimers.forEach(clearTimeout);
       window.removeEventListener('resize', updateAnchorPosition);
       if (layoutObserver) layoutObserver.disconnect();

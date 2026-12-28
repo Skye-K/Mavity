@@ -20,8 +20,11 @@
 
 #mavity-capture-box {
   width: min(460px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   border-radius: 14px;
-  padding: 14px;
+  padding: 16px;
   box-sizing: border-box;
   font-family: inherit;
   font-size: 12.5px;
@@ -39,13 +42,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .mavity-qc-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -58,8 +61,8 @@
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 4px;
-  padding: 3px;
-  margin-bottom: 10px;
+  padding: 4px;
+  margin-bottom: 0;
   border-radius: 8px;
   background: var(--muted, rgba(10, 10, 12, 0.045));
   border: 1px solid var(--border, rgba(10, 10, 12, 0.07));
@@ -86,15 +89,15 @@
 
 .mavity-qc-input {
   width: 100%;
-  padding: 9px 11px;
-  border-radius: 9px;
+  padding: 8px 12px;
+  border-radius: 10px;
   border: 1px solid var(--card-border, var(--border, rgba(10, 10, 12, 0.14)));
   background: var(--onyx-raised, var(--card, #ffffff));
   color: var(--foreground, #0a0a0c);
   font-family: inherit;
   font-size: 13.5px;
   outline: none;
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .mavity-qc-input:focus {
@@ -105,13 +108,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .mavity-qc-field {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 11.5px;
   color: var(--muted-foreground, #71717a);
 }
@@ -158,6 +161,41 @@
 
 .mavity-qc-btn:hover {
   filter: brightness(1.06);
+}
+
+.mavity-qc-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#mavity-qc-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 2147483647;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground, #0a0a0c);
+  background: var(--mavity-surface-solid, var(--onyx-raised, var(--card, #ffffff)));
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 32%, var(--border, rgba(10, 10, 12, 0.12)));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+#mavity-qc-toast.mavity-show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+#mavity-qc-toast.mavity-ok {
+  color: #16a34a;
+  border-color: rgba(22, 163, 74, 0.35);
 }
 
 /* Custom Theme-Adaptive Target Conversation Dropdown (replaces raw OS <select>) */
