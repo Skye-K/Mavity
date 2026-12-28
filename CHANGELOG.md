@@ -2,6 +2,28 @@
 
 All notable changes to **Mavity** are documented in this file.
 
+## [1.8.0] - 2026-12-28
+### Added
+- **Live Quota Monitor (`quota-monitor`)**: Real-time multi-pool quota dashboard (`Gemini 5h / Weekly`, `Claude & GPT 5h / Weekly`) reading directly from Antigravity's Redux `modelQuotaApi` & `userStatus` with exact reset countdowns, burn-rate estimates, warning/critical color alerts, and automatic per-account isolation.
+- **Context Guard, Smart Handoff & Token Saver (`context-guard`)**: Live conversation health monitor (`Fresh / Warm / Polluted`) synced via Redux `convoState` + local `transcript.jsonl` token stats with 1-click `/compact`, structured Smart Handoff Prompt generator (copy or open new chat & auto-fill), and an automatic large-paste/noise warning bar with head/tail log trimming and 4 token-saver prompt templates.
+- **Auto-Accept Guardrails (`auto-guard`)**: Whitelist-only auto-approval assistant (starts paused by default) with hardcoded immutable high-risk guardrails (`rm`/`del`, `git reset --hard`/`--force`, privilege/system commands, sensitive network pipes, cross-dir/system paths, SQL drops), red-light alert banner, visual allow/block rule editor, rule simulator, and audit log.
+- **Real-Time Native Projects Directory (`projects-hub`)**: Live-synced clean list of all Antigravity projects from Redux `sidebarProjects` with instant search, active project highlight, exact chat counts, 1-click New Project, and local folder reveal.
+- **Browser Password Vault (`browser-vault`, Experimental Opt-In)**: Windows DPAPI OS-encrypted local credential vault (`src/core/vault-store.js`) for Antigravity's embedded browser with 1-click auto-fill and interactive 2-step manual field picker.
+- **Sidebar Pinned-by-Project Folders & Smart Subfolders (`sidebar-tree`)**: Groups Pinned conversations into collapsible Project folders using authoritative `indexes.byProject` without renaming chats; adds smart auto-subfolder threshold + per-project `auto / on / off` toggle.
+- **Official Release Auto-Updater & CI Release Workflow (`core/updater.js`, `.github/workflows/release.yml`)**: Release-only update check and 1-click self-upgrade (Git + ZIP overlay preserving personal data), plus automated GitHub Release publishing on `v*` tags.
+- **Unified Read-Only Redux Store Bridge (`core/injector.js`)**: Shared `ctx.getHostState()` & `ctx.subscribeHostStore()` powering real-time, virtual-scroll-proof updates across `quota-monitor`, `context-guard`, `projects-hub`, `sidebar-tree`, `usage-dashboard`, `command-palette`, `project-files`, and `dynamic-island`.
+
+### Improved
+- **4px UI Spacing Standardization & Navigation (`ui`, `control-center`)**: Standardized all 13 floating panels to a strict 4px spacing hierarchy with zero double-spacing, mutually exclusive panel switching, automatic `←` Back-to-Control-Center navigation, and theme-adaptive custom dropdown popovers.
+- **Calendar Incremental Sync (`calendar-sync`, `local-bridge`)**: Added `ETag` / `304 Not Modified` on `.ics` feeds, per-item `SEQUENCE` & `LAST-MODIFIED` revisions, and hash-diff incremental iCloud CalDAV sync.
+- **Desktop Dynamic Island 60fps & Theme Sync (`scripts/desktop-island.ps1`, `theme-studio`)**: Converted HTTP calls to async, removed nested blur effects, froze theme brushes, cached Antigravity HWND, and persisted theme state across Antigravity random localhost ports (`/api/theme/state`).
+
+### Fixed
+- **Chat Outline Full History & Scroll Stability (`chat-outline`)**: Loads the complete turn list from `transcript.jsonl` (bypassing virtual-scroll truncation), auto-scrolls to unmounted turns on jump, and skips redundant DOM rebuilds so scrolling never snaps back to top.
+- **Dynamic Island Scroll Stability (`dynamic-island`)**: Merges Redux `trajectorySummaries.indexes.active` / `hasWaitingSteps` so scrolling the sidebar never drops active tasks to `Idle`.
+- **Sidebar Tree Layout & Typography (`sidebar-tree`)**: Preserved virtualized scroll offset for `leadingOrphans` (eliminating bottom blank gap) and fixed CJK top glyph clipping in folder headers.
+- **Core Runtime & Quick Capture Stability (`core/injector.js`, `quick-capture`)**: Prevented `Mavity` badge clicks from triggering persistent `disableAll()` (with startup self-heal), and eliminated Quick Capture white-screen crashes by removing hard reloads and waiting for composer flush.
+
 ## [1.7.0] - 2026-12-25
 ### Added
 - **Sponsor & Supporters Wall (`sponsor`, `local-bridge`)**: Added a theme-adaptive sponsor modal (`--mavity-surface-solid` solid theme surface over wallpapers) with Ko-fi link, bundled offline WeChat QR code (`/api/assets/wechat-sponsor-qr.jpg`) with zoom lightbox, cloud supporters JSON sync (`Skye-K/sponsors-data` via jsDelivr + GitHub raw fallback), amount/time/sort filters, and 8-item pagination. Enabled by default in `config.json` and overridable via git-ignored `config.local.json`.
