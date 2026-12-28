@@ -1479,6 +1479,87 @@ function startLocalBridge(config = {}) {
         }
       }
 
+      // --- Exact Conversation Context Window & Token Stats from Local Transcript ---
+      if (req.method === 'GET' && pathname === '/api/chat/context') {
+        const convId = String(parsedUrl.searchParams.get('convId') || '').trim();
+        if (!/^[a-f0-9-]{8,64}$/i.test(convId)) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Invalid convId' }));
+        }
+        const transcriptPath = path.join(os.homedir(), '.gemini', 'antigravity', 'brain', convId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (!fs.existsSync(transcriptPath)) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({ ok: true, convId, source: 'none' }));
+        }
+        try {
+          const raw = fs.readFileSync(transcriptPath, 'utf8');
+          const lines = raw.split(/\r?\n/);
+          let userTurns = 0;
+          let aiTurns = 0;
+          let maxStep = 0;
+          let lastModel = '';
+          let contextTokens = 0;
+          let cacheReadTokens = 0;
+          let inputTokens = 0;
+          let toolChars = 0;
+          let proseChars = 0;
+
+          for (let i = 0; i < lines.length; i++) {
+            const ln = lines[i].trim();
+            if (!ln || ln[0] !== '{') continue;
+            let obj;
+            try { obj = JSON.parse(ln); } catch (_) { continue; }
+            if (typeof obj.step_index === 'number' && obj.step_index + 1 > maxStep) {
+              maxStep = obj.step_index + 1;
+            }
+            const cLen = typeof obj.content === 'string' ? obj.content.length : 0;
+            if (obj.type === 'USER_INPUT' && (!obj.source || obj.source === 'USER_EXPLICIT')) {
+              userTurns += 1;
+              proseChars += cLen;
+            } else if (obj.type === 'PLANNER_RESPONSE') {
+              aiTurns += 1;
+              proseChars += cLen;
+              if (obj.model) lastModel = String(obj.model);
+              const inp = Number(obj.input_tokens) || 0;
+              const cache = Number(obj.cache_read_tokens) || 0;
+              const out = Number(obj.output_tokens) || 0;
+              if (inp + cache + out > 0) {
+                inputTokens = inp;
+                cacheReadTokens = cache;
+                contextTokens = inp + cache + out;
+              }
+            } else if (obj.type === 'GENERIC') {
+              toolChars += cLen;
+            }
+          }
+
+          const totalChars = proseChars + toolChars;
+          const noisePct = totalChars > 0 ? Math.min(100, Math.round((toolChars / totalChars) * 100)) : 0;
+          const windowTokens = /claude|sonnet|opus|haiku/i.test(lastModel) ? 200000 : 1000000;
+          const fillPct = Math.min(100, Math.round((contextTokens / windowTokens) * 100));
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(JSON.stringify({
+            ok: true,
+            convId,
+            source: 'transcript',
+            model: lastModel,
+            contextTokens,
+            windowTokens,
+            fillPct,
+            userTurns,
+            aiTurns,
+            totalSteps: maxStep,
+            noisePct,
+            cacheReadTokens,
+            inputTokens
+          }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: err.message }));
+        }
+      }
+
       // --- Third-Party Plugin Theme Sync Endpoint ---
       if (req.method === 'POST' && pathname === '/api/theme/sync') {
         const body = await readJsonBody(req);

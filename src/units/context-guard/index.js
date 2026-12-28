@@ -9,8 +9,9 @@
 const { MESSAGES } = require('./i18n.js');
 
 const DEFAULT_CONFIG = {
+  bridgeUrl: 'http://127.0.0.1:37821',
   showFloatingButton: true,
-  contextWindowTokens: 200000,
+  contextWindowTokens: 1000000,
   largeInputChars: 1800,
   largeInputLines: 50,
   pollIntervalMs: 2500
@@ -32,8 +33,14 @@ function estimateTokens(text) {
 }
 
 function formatK(n) {
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
   if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
   return String(n);
+}
+
+function getActiveConvIdFromUrl() {
+  const m = (location.pathname || '').match(/\/c\/([a-f0-9-]+)/i);
+  return m ? m[1] : '';
 }
 
 function getActiveConvTitle() {
@@ -317,6 +324,132 @@ function mount(ctx) {
   let handoffDraft = '';
   let dismissedInputLen = -1;
   let inputCheckTimer = null;
+  let reduxStore = null;
+  let unsubscribeRedux = null;
+  let lastConvSig = '';
+  let transcriptHealth = null;
+  let liveWindowTokens = cfg.contextWindowTokens;
+
+  function findReduxStore() {
+    if (reduxStore && typeof reduxStore.getState === 'function') return reduxStore;
+    const anchor =
+      document.querySelector('[data-testid="conversation-row-sidebar"][data-cascade-id]') ||
+      document.querySelector('[data-testid="conversation-list-sidebar"]') ||
+      document.getElementById('root');
+    if (!anchor) return null;
+    const fk = Object.keys(anchor).find((k) => k.startsWith('__reactFiber$'));
+    if (!fk) return null;
+    let cur = anchor[fk];
+    for (let d = 0; d < 32 && cur; d++, cur = cur.return) {
+      let dep = cur.dependencies && cur.dependencies.firstContext;
+      while (dep) {
+        const val = dep.memoizedValue;
+        if (val && val.store && typeof val.store.getState === 'function') {
+          reduxStore = val.store;
+          return reduxStore;
+        }
+        dep = dep.next;
+      }
+    }
+    return null;
+  }
+
+  function readActiveConvFromMemory() {
+    const store = findReduxStore();
+    if (!store) return { cid: getActiveConvIdFromUrl(), stepCount: 0 };
+    try {
+      const st = store.getState();
+      const cs = st && st.conversation && st.conversation.convoState;
+      const cid = (cs && cs.cascadeId) || getActiveConvIdFromUrl();
+      const sum = cid && st.trajectorySummaries && st.trajectorySummaries.summaries && st.trajectorySummaries.summaries[cid];
+      const stepCount = sum && typeof sum.stepCount === 'number' ? sum.stepCount : 0;
+      return { cid, stepCount };
+    } catch (_) {
+      return { cid: getActiveConvIdFromUrl(), stepCount: 0 };
+    }
+  }
+
+  function computeHealthFromSources() {
+    const domH = analyzeConversationHealth(liveWindowTokens);
+    const { cid, stepCount } = readActiveConvFromMemory();
+    if (transcriptHealth && transcriptHealth.convId === cid && transcriptHealth.source === 'transcript') {
+      const win = transcriptHealth.windowTokens || liveWindowTokens;
+      liveWindowTokens = win;
+      const effectiveTokens = transcriptHealth.contextTokens || domH.effectiveTokens;
+      const fillPct = transcriptHealth.contextTokens > 0
+        ? Math.min(100, Math.round((effectiveTokens / Math.max(10000, win)) * 100))
+        : domH.fillPct;
+      const turns = Math.max(transcriptHealth.userTurns || 0, domH.userTurns || 0);
+      const noisePct = transcriptHealth.noisePct;
+      const steps = Math.max(stepCount, transcriptHealth.totalSteps || 0);
+
+      let status = 'fresh';
+      if (fillPct >= 75 || turns >= 44 || steps >= 600 || (fillPct >= 55 && noisePct >= 60)) {
+        status = 'polluted';
+      } else if (fillPct >= 40 || turns >= 20 || steps >= 250 || noisePct >= 55) {
+        status = 'warm';
+      }
+
+      return {
+        turns,
+        steps,
+        effectiveTokens,
+        windowTokens: win,
+        fillPct,
+        noisePct,
+        status,
+        liveSynced: true
+      };
+    }
+
+    return Object.assign({}, domH, { windowTokens: liveWindowTokens, steps: stepCount, liveSynced: false });
+  }
+
+  function syncActiveContext(force) {
+    ensureStoreSubscription();
+    const { cid, stepCount } = readActiveConvFromMemory();
+    const sig = cid + ':' + stepCount;
+    if (!force && sig === lastConvSig && transcriptHealth && transcriptHealth.convId === cid) {
+      return;
+    }
+    if (cid !== (transcriptHealth && transcriptHealth.convId)) {
+      // Immediately clear stale handoff & health when switching conversations!
+      transcriptHealth = null;
+      handoffDraft = '';
+      health = computeHealthFromSources();
+      updateFab();
+      if (panelOpen && activeTab === 'health') renderPanel();
+    }
+    lastConvSig = sig;
+    if (!cid) return;
+
+    fetch(cfg.bridgeUrl + '/api/chat/context?convId=' + encodeURIComponent(cid), { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const cur = readActiveConvFromMemory();
+        if (cur.cid !== cid) return;
+        if (data && data.ok && data.source === 'transcript') {
+          transcriptHealth = data;
+          health = computeHealthFromSources();
+          updateFab();
+          if (panelOpen && activeTab === 'health') renderPanel();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function ensureStoreSubscription() {
+    if (unsubscribeRedux) return;
+    const store = findReduxStore();
+    if (store && typeof store.subscribe === 'function') {
+      unsubscribeRedux = store.subscribe(() => {
+        const { cid, stepCount } = readActiveConvFromMemory();
+        if ((cid + ':' + stepCount) !== lastConvSig) {
+          syncActiveContext(false);
+        }
+      });
+    }
+  }
 
   // --- Bottom Dock Capsule (A2) ---
   const fab = document.createElement('button');
@@ -345,19 +478,21 @@ function mount(ctx) {
   panel.setAttribute('role', 'dialog');
 
   function renderPanel() {
+    const hadBackBtn = Boolean(panel.querySelector('.mavity-back-to-cc'));
     const statusLabel = health.status === 'polluted'
       ? t('statusPolluted')
       : (health.status === 'warm' ? t('statusWarm') : t('statusFresh'));
     const adviceText = health.status === 'polluted'
       ? t('advicePolluted')
       : (health.status === 'warm' ? t('adviceWarm') : t('adviceFresh'));
+    const winLimit = health.windowTokens || liveWindowTokens;
 
     let bodyHtml = '';
     if (activeTab === 'health') {
       bodyHtml =
         '<div class="mavity-cg-badge-row">' +
           '<span class="mavity-cg-status-pill mavity-' + health.status + '">' + statusLabel + '</span>' +
-          '<span style="font-size:11px;color:var(--muted-foreground)">' + formatK(health.effectiveTokens) + ' / ' + formatK(cfg.contextWindowTokens) + '</span>' +
+          '<span style="font-size:11px;color:var(--muted-foreground)">' + formatK(health.effectiveTokens) + ' / ' + formatK(winLimit) + '</span>' +
         '</div>' +
         '<div class="mavity-cg-bar"><div class="mavity-cg-bar-fill mavity-' + health.status + '" style="width:' + health.fillPct + '%"></div></div>' +
         '<div class="mavity-cg-grid">' +
@@ -414,6 +549,10 @@ function mount(ctx) {
         '<button type="button" class="mavity-cg-tab' + (activeTab === 'saver' ? ' mavity-active' : '') + '" data-cg-tab="saver">' + t('tabSaver') + '</button>' +
       '</div>' +
       bodyHtml;
+
+    if (hadBackBtn && window.__MAVITY__ && typeof window.__MAVITY__.attachBackToControlCenter === 'function') {
+      window.__MAVITY__.attachBackToControlCenter('context');
+    }
   }
 
   // --- A4: Floating Token Saver Warning Bar ---
@@ -502,7 +641,8 @@ function mount(ctx) {
       window.__MAVITY__.closeOtherPanels('__MAVITY_CONTEXT__');
     }
     if (tab) activeTab = tab;
-    health = analyzeConversationHealth(cfg.contextWindowTokens);
+    syncActiveContext(true);
+    health = computeHealthFromSources();
     if (activeTab === 'handoff') {
       handoffDraft = buildHandoffPrompt(ctx.locale === 'zh');
     }
@@ -653,8 +793,10 @@ function mount(ctx) {
     updateFab();
   }
 
+  syncActiveContext(true);
   const pollTimer = setInterval(() => {
-    health = analyzeConversationHealth(cfg.contextWindowTokens);
+    syncActiveContext(false);
+    health = computeHealthFromSources();
     updateFab();
     inspectComposerVolume();
     if (panelOpen && activeTab === 'health') renderPanel();
@@ -671,6 +813,10 @@ function mount(ctx) {
     unmount() {
       clearInterval(pollTimer);
       clearTimeout(inputCheckTimer);
+      if (typeof unsubscribeRedux === 'function') {
+        try { unsubscribeRedux(); } catch (_) {}
+        unsubscribeRedux = null;
+      }
       fab.removeEventListener('click', onFabClick);
       panel.removeEventListener('click', onPanelClick);
       panel.removeEventListener('input', onPanelInput);
