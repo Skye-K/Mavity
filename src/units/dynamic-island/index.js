@@ -232,15 +232,20 @@ function mergeReduxLiveTasks(live, blocked, activeId, activeBlockerReason) {
   const indexes = ts.indexes || {};
   const waitingSet = new Set(toIdList(indexes.hasWaitingSteps));
   const activeSet = new Set(toIdList(indexes.active).concat(toIdList(ts.pendingWorking)));
+  const topLevelList = toIdList(indexes.topLevel);
+  const topLevelSet = topLevelList.length > 0 ? new Set(topLevelList) : null;
 
   // Also check waitingSet entries
   const candidateIds = new Set([...waitingSet, ...activeSet]);
   for (const id of candidateIds) {
     if (!id) continue;
+    // Skip internal child subagent trajectories (they roll up into their parent conversation's subagent indicator)
+    if (topLevelSet && !topLevelSet.has(id) && !live.has(id)) continue;
     if (id === activeId && activeBlockerReason) continue;
     if (blocked.has(id)) continue;
 
     const sum = summaries[id];
+    if (sum && sum.forkParentConversationId && !live.has(id)) continue;
     const title = (sum && (sum.summary || (sum.annotations && sum.annotations.title))) ||
       (live.get(id) && live.get(id).title) ||
       'Conversation';
