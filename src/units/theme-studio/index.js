@@ -1075,9 +1075,10 @@ function mount(ctx) {
     }
 
     // 2. Bottom edge: chat composer / input box
+    let bottomTarget = null;
     const inputBox = document.querySelector('[data-testid="agent-input-box"]');
     if (inputBox) {
-      let bottomTarget = inputBox;
+      bottomTarget = inputBox;
       let p = inputBox.parentElement;
       for (let i = 0; i < 3 && p && p.id !== 'root' && p !== document.body; i++) {
         const r = p.getBoundingClientRect();
@@ -1137,25 +1138,31 @@ function mount(ctx) {
       }
     }
 
-    // 5. Center chat / main content area (pure smooth fade-out -> opacity: 0)
+    // 5. Center chat / main content area (pure single-layer fade-out -> opacity: 0)
+    // Walk up from bottomTarget (the input box) and mark all untagged visible siblings as 'center'
+    // so the message scroll pane is ALWAYS matched without ever overlapping left/right/top/bottom!
     const viewport = document.querySelector('[data-testid="autoscroll-viewport"]');
     if (viewport) {
       mark(viewport, 'center');
     }
-    if (convView) {
-      for (const child of Array.from(convView.children)) {
-        const r = child.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0) continue;
-        if (r.top <= 6 && r.height <= 68) {
-          mark(child, 'top');
-        } else if (r.bottom >= vh - 96 && r.height <= 260 && r.top > vh * 0.55) {
-          mark(child, 'bottom');
-        } else {
-          mark(child, 'center');
+    if (bottomTarget) {
+      let cur = bottomTarget;
+      for (let depth = 0; depth < 8 && cur && cur.parentElement && cur.parentElement.id !== 'root' && cur.parentElement !== document.body; depth++) {
+        const parent = cur.parentElement;
+        for (const sib of Array.from(parent.children)) {
+          if (sib === cur) continue;
+          const r = sib.getBoundingClientRect();
+          if (r.width < 40 || r.height < 20) continue;
+          if (r.top <= 6 && r.height <= 68 && r.width >= vw * 0.35) {
+            mark(sib, 'top');
+          } else {
+            mark(sib, 'center');
+          }
         }
+        cur = parent;
       }
     } else if (root) {
-      // Fallback for non-chat views (e.g. Home / Settings): fade out main center sibling
+      // Fallback for non-chat views (e.g. Home / Settings)
       const mainEl = root.querySelector('main');
       if (mainEl) mark(mainEl, 'center');
     }
