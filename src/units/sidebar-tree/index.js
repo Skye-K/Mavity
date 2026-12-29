@@ -171,6 +171,10 @@ function clearLayout(listContainer) {
     row.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
     row.style.removeProperty('--mavity-y');
   });
+
+  listContainer.querySelectorAll('[data-mavity-proj]').forEach((el) => {
+    el.removeAttribute('data-mavity-proj');
+  });
 }
 
 let state = null;
@@ -771,25 +775,29 @@ function mount(ctx) {
       }
       const offscreenTail = Math.max(0, nativeListHeight - nativeRenderedBottom);
 
-      // Detect Pinned section before Projects section (for Pinned-by-Project folder grouping)
-      const pinnedSectionIdx = classified.findIndex(
-        (r, i) => i < projectsSectionIdx && r.type === 'section' && r.sectionId === 'pinned-section-header'
-      );
-      const pinnedConvs = [];
-      const pinnedSpacers = [];
-      if (pinnedSectionIdx !== -1 && cfg.enablePinnedProjectGrouping) {
-        for (let i = pinnedSectionIdx + 1; i < projectsSectionIdx; i++) {
-          if (classified[i].type === 'conversation') pinnedConvs.push(classified[i]);
-          else pinnedSpacers.push(classified[i]);
+      // Tag every visible Pinned conversation with a zero-displacement Project pill
+      // (0px vertical shift so Antigravity's virtualized scroll NEVER jumps or drops rows!)
+      if (cfg.enablePinnedProjectGrouping) {
+        const pinnedDomRows = list.querySelectorAll('[data-testid="conversation-row-sidebar"][data-pinned="true"][data-cascade-id]');
+        if (pinnedDomRows.length > 0) {
+          const cascadeProjectMap = resolveCascadeProjectMap();
+          pinnedDomRows.forEach((rowEl) => {
+            const cid = rowEl.getAttribute('data-cascade-id');
+            const projName = cid ? cascadeProjectMap.get(cid) : '';
+            if (projName) {
+              if (rowEl.getAttribute('data-mavity-proj') !== projName) {
+                rowEl.setAttribute('data-mavity-proj', projName);
+                rowEl.title = projName;
+              }
+            } else {
+              rowEl.removeAttribute('data-mavity-proj');
+            }
+          });
         }
       }
-      const cascadeProjectMap = pinnedConvs.length > 0 ? resolveCascadeProjectMap() : new Map();
-      const pinnedTree = buildPinnedProjectNodes(pinnedConvs, cascadeProjectMap);
-      const hasPinnedFolders = pinnedTree.hasFolders;
 
-      // Rows strictly before Pinned (or before/including Projects when Pinned isn't grouped) remain untouched
-      const untouchedEnd = hasPinnedFolders ? pinnedSectionIdx : projectsSectionIdx;
-      for (let i = 0; i <= untouchedEnd; i++) {
+      // Rows strictly before or including the Projects header remain at exact native coordinates
+      for (let i = 0; i <= projectsSectionIdx; i++) {
         const el = classified[i].el;
         el.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
         el.style.removeProperty('--mavity-y');
@@ -837,13 +845,18 @@ function mount(ctx) {
       // Build tree model
       const topNodes = buildProjectNodes(projectBlocks);
       const hasAnyVirtualFolder =
-        hasPinnedFolders ||
         topNodes.some((n) => n.kind === 'project-group') ||
         projectBlocks.some((b) => buildConversationNodes(b).some((cn) => cn.kind === 'conv-group'));
 
       if (!hasAnyVirtualFolder) {
-        clearLayout(list);
-        // Still attach lightweight per-project toggle buttons so users can force-enable subfolders on any workspace
+        // Clear only layout transforms, keeping zero-displacement Pinned project pills intact
+        list.classList.remove('mavity-managed-list');
+        list.style.removeProperty('--mavity-list-height');
+        list.querySelectorAll(selectors.SELECTORS.mavityNodes).forEach((n) => n.remove());
+        list.querySelectorAll('.mavity-managed-row, .mavity-hidden-row, .mavity-indent-1, .mavity-indent-2').forEach((r) => {
+          r.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
+          r.style.removeProperty('--mavity-y');
+        });
         if (projectBlocks.length > 0) {
           const btnFrag = document.createDocumentFragment();
           for (const b of projectBlocks) {
@@ -853,7 +866,7 @@ function mount(ctx) {
           }
           list.appendChild(btnFrag);
         }
-        ctx.debug('No matching group prefixes found; keeping native layout with per-project toggles.');
+        ctx.debug('No matching group prefixes found; keeping native layout with Pinned project pills.');
         return;
       }
 
@@ -862,63 +875,12 @@ function mount(ctx) {
 
       const projectsHeader = classified[projectsSectionIdx];
       let cursorY = projectsHeader.nativeY + projectsHeader.height;
-      let pinnedDeltaY = 0;
       const fragment = document.createDocumentFragment();
-
-      // Lay out Pinned conversations grouped by Project folders (matching Projects view hierarchy)
-      if (hasPinnedFolders && pinnedSectionIdx !== -1) {
-        const pinnedHeader = classified[pinnedSectionIdx];
-        cursorY = pinnedHeader.nativeY + pinnedHeader.height;
-
-        for (const pNode of pinnedTree.nodes) {
-          if (pNode.kind === 'pinned-conv') {
-            setRowPosition(pNode.row.el, cursorY, '');
-            cursorY += pNode.row.height;
-          } else if (pNode.kind === 'pinned-proj-group') {
-            const groupCollapsed = isCollapsed(pNode.key);
-            const folderEl = createFolderElement({
-              key: pNode.key,
-              label: pNode.label,
-              count: pNode.items.length,
-              level: 'project',
-              collapsed: groupCollapsed,
-              y: cursorY,
-              indentClass: '',
-              onToggle: toggleFolder,
-              iconFn: ctx.icon
-            });
-            fragment.appendChild(folderEl);
-            cursorY += FOLDER_HEIGHT_PROJECT;
-
-            for (const cRow of pNode.items) {
-              if (groupCollapsed) {
-                hideRow(cRow.el);
-              } else {
-                setRowPosition(cRow.el, cursorY, 'mavity-indent-1');
-                cursorY += cRow.height;
-              }
-            }
-          }
-        }
-
-        for (const sp of pinnedSpacers) {
-          setRowPosition(sp.el, cursorY, '');
-          cursorY += sp.height;
-        }
-
-        // Position the "Projects" section header right below the Pinned section
-        setRowPosition(projectsHeader.el, cursorY, '');
-        pinnedDeltaY = cursorY - projectsHeader.nativeY;
-        cursorY += projectsHeader.height;
-      }
 
       // Preserve virtualizer offset when rows between Projects header and first mounted child are unmounted offscreen
       const firstContentRow = leadingOrphans[0] || (projectBlocks[0] && projectBlocks[0].header) || null;
-      if (firstContentRow) {
-        const expectedFirstY = firstContentRow.nativeY + pinnedDeltaY;
-        if (expectedFirstY > cursorY) {
-          cursorY = expectedFirstY;
-        }
+      if (firstContentRow && firstContentRow.nativeY > cursorY) {
+        cursorY = firstContentRow.nativeY;
       }
 
       // Lay out any leading orphan rows (if virtual scroll started mid-project)
