@@ -1136,7 +1136,7 @@ function mount(ctx) {
       }
     }
 
-    // 5. Center chat viewport (fade out cleanly)
+    // 5. Center chat / main content area (pure smooth fade-out -> opacity: 0)
     const viewport = document.querySelector('[data-testid="autoscroll-viewport"]');
     if (viewport) {
       mark(viewport, 'center');
@@ -1153,6 +1153,10 @@ function mount(ctx) {
           mark(child, 'center');
         }
       }
+    } else if (root) {
+      // Fallback for non-chat views (e.g. Home / Settings): fade out main center sibling
+      const mainEl = root.querySelector('main');
+      if (mainEl) mark(mainEl, 'center');
     }
   }
 
@@ -1183,7 +1187,7 @@ function mount(ctx) {
     clearTimeout(screensaverCleanupTimer);
     screensaverCleanupTimer = setTimeout(() => {
       if (!screensaverActive) clearScreensaverTags();
-    }, 680);
+    }, 920);
     return true;
   }
 
