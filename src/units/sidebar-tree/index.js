@@ -1035,8 +1035,14 @@ function mount(ctx) {
     const nameEl = projTooltip.querySelector('.mavity-pt-name');
     if (nameEl) nameEl.textContent = projName;
 
-    const left = Math.min(window.innerWidth - 336, Math.round(rect.right + 10));
-    const top = Math.max(12, Math.min(window.innerHeight - 64, Math.round(rect.top + rect.height / 2 - 22)));
+    // Position cleanly above the hovered row (or below if near the top edge)
+    // so it never collides with Antigravity's native hover card on the right.
+    const tooltipW = 240;
+    const left = Math.max(10, Math.min(window.innerWidth - tooltipW - 12, Math.round(rect.left + 8)));
+    const preferAbove = rect.top >= 68;
+    const top = preferAbove
+      ? Math.max(8, Math.round(rect.top - 50))
+      : Math.min(window.innerHeight - 58, Math.round(rect.bottom + 6));
     projTooltip.style.left = left + 'px';
     projTooltip.style.top = top + 'px';
     projTooltip.classList.add('mavity-show');

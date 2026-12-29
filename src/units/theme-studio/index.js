@@ -31,6 +31,7 @@ function loadState(storageKey, cfg) {
     wallpaperId: cfg.defaultWallpaper || 'none',
     customWallpaper: cfg.defaultCustomWallpaper || '',
     customWallpaperType: 'image', // 'image' | 'video'
+    wallpaperPosition: 'center', // 'top' | 'center' | 'bottom'
     glassOpacity: Number.isFinite(cfg.defaultGlassOpacity) ? cfg.defaultGlassOpacity : 0.82,
     blurPx: Number.isFinite(cfg.defaultBlurPx) ? cfg.defaultBlurPx : 0,
     scrimOpacity: Number.isFinite(cfg.defaultScrimOpacity) ? cfg.defaultScrimOpacity : 0.16
@@ -59,6 +60,7 @@ function saveState(storageKey, st, bridgeUrl) {
         wallpaperId: st.wallpaperId,
         customWallpaper: typeof st.customWallpaper === 'string' && !st.customWallpaper.startsWith('data:') ? st.customWallpaper : '',
         customWallpaperType: st.customWallpaperType,
+        wallpaperPosition: st.wallpaperPosition || 'center',
         glassOpacity: st.glassOpacity,
         blurPx: st.blurPx,
         scrimOpacity: st.scrimOpacity
@@ -164,6 +166,62 @@ function detectNativeIsDark() {
   return scheme.includes('dark');
 }
 
+const wpLumaCache = new Map();
+const wpLumaPending = new Set();
+
+function getWpLumaKey(src) {
+  const s = String(src || '');
+  return s.length > 160 ? (s.slice(0, 120) + ':' + s.length + ':' + s.slice(-24)) : s;
+}
+
+/**
+ * Sample average perceived luminance (0..255) of an image wallpaper on a tiny 24x24 canvas.
+ * Returns cached value synchronously if available, or triggers onLoaded(luma) asynchronously.
+ */
+function sampleWallpaperLuminance(src, onLoaded) {
+  if (!src) return null;
+  const key = getWpLumaKey(src);
+  if (wpLumaCache.has(key)) return wpLumaCache.get(key);
+  if (wpLumaPending.has(key)) return null;
+  wpLumaPending.add(key);
+
+  const img = new Image();
+  if (/^https?:\/\//i.test(src)) {
+    img.crossOrigin = 'anonymous';
+  }
+  img.onload = () => {
+    wpLumaPending.delete(key);
+    try {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, 24, 24);
+      const data = g.getImageData(0, 0, 24, 24).data;
+      let total = 0;
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 20) continue;
+        total += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        count++;
+      }
+      const luma = count > 0 ? Math.round(total / count) : null;
+      wpLumaCache.set(key, luma);
+      if (typeof onLoaded === 'function' && luma !== null) onLoaded(luma);
+    } catch (_) {
+      wpLumaCache.set(key, null);
+    }
+  };
+  img.onerror = () => {
+    wpLumaPending.delete(key);
+    wpLumaCache.set(key, null);
+  };
+  img.src = src;
+  return null;
+}
+
+const DARK_PRESET_WALLPAPERS = new Set(['deep-ocean', 'starlight-blue']);
+
 let instance = null;
 
 function mount(ctx) {
@@ -216,6 +274,9 @@ function mount(ctx) {
     return /\.(mp4|webm|mov)(\?|#|$)/i.test(String(url || ''));
   }
 
+  let detectedWpLuma = null;
+  let lastAutoContrastTone = null; // 'dark' | 'light' | null
+
   function resolveWallpaperInfo() {
     if (st.wallpaperId === 'custom' && st.customWallpaper) {
       const isVid = st.customWallpaperType === 'video' || isVideoUrl(st.customWallpaper);
@@ -223,29 +284,51 @@ function mount(ctx) {
         return { active: true, kind: 'video', src: st.customWallpaper };
       }
       const escaped = st.customWallpaper.replace(/"/g, '\\"');
-      return { active: true, kind: 'image', css: 'url("' + escaped + '")' };
+      return { active: true, kind: 'image', src: st.customWallpaper, css: 'url("' + escaped + '")' };
     }
     const preset = WALLPAPERS.find((w) => w.id === st.wallpaperId);
     if (!preset || preset.type === 'none') return { active: false, kind: 'none', css: 'none' };
-    return { active: true, kind: preset.type === 'live' ? 'live' : 'gradient', css: preset.css };
+    return { active: true, kind: preset.type === 'live' ? 'live' : 'gradient', id: preset.id, css: preset.css };
   }
 
   function applyThemeAndWallpaper() {
     const html = document.documentElement;
     const theme = THEMES.find((t) => t.id === st.themeId) || THEMES[0];
     const modeOverride = st.colorMode === 'light' || st.colorMode === 'dark' ? st.colorMode : 'auto';
-    const effectiveMode = modeOverride !== 'auto'
-      ? modeOverride
-      : (theme.mode === 'dark' || (theme.mode === 'auto' && detectNativeIsDark()) ? 'dark' : 'light');
     const wpInfo = resolveWallpaperInfo();
     const hasWallpaper = wpInfo.active;
+
+    // Auto-detect wallpaper brightness so a dark photo in Light mode never produces invisible black text
+    detectedWpLuma = null;
+    lastAutoContrastTone = null;
+    if (hasWallpaper) {
+      if (wpInfo.kind === 'image' && wpInfo.src) {
+        detectedWpLuma = sampleWallpaperLuminance(wpInfo.src, () => {
+          applyThemeAndWallpaper();
+          if (panelOpen) renderPanel();
+        });
+      } else if (wpInfo.id && DARK_PRESET_WALLPAPERS.has(wpInfo.id)) {
+        detectedWpLuma = 42;
+      }
+    }
+
+    const baseMode = theme.mode === 'dark' || (theme.mode === 'auto' && detectNativeIsDark()) ? 'dark' : 'light';
+    const autoDarkFromWallpaper = modeOverride === 'auto' && hasWallpaper && detectedWpLuma !== null && detectedWpLuma < 122;
+    if (modeOverride === 'auto' && hasWallpaper && detectedWpLuma !== null) {
+      lastAutoContrastTone = detectedWpLuma < 122 ? 'dark' : 'light';
+    }
+    const effectiveMode = modeOverride !== 'auto'
+      ? modeOverride
+      : (autoDarkFromWallpaper ? 'dark' : baseMode);
 
     // Update wallpaper layer (supports static image, animated GIF, live CSS gradient, and hardware-decoded MP4/WebM video)
     if (hasWallpaper) {
       html.setAttribute('data-mavity-wallpaper-active', 'true');
       wpLayer.classList.add('mavity-wp-active');
       wpLayer.style.setProperty('--mavity-wp-blur', st.blurPx + 'px');
-      const scrimRgb = effectiveMode === 'dark' ? '0, 0, 0' : '255, 255, 255';
+      const posMap = { top: '50% 18%', center: '50% 50%', bottom: '50% 82%' };
+      wpLayer.style.setProperty('--mavity-wp-position', posMap[st.wallpaperPosition] || '50% 50%');
+      const scrimRgb = effectiveMode === 'dark' ? '8, 10, 16' : '250, 251, 253';
       wpLayer.style.setProperty('--mavity-wp-scrim', 'rgba(' + scrimRgb + ', ' + st.scrimOpacity + ')');
 
       if (wpInfo.kind === 'video') {
@@ -276,25 +359,29 @@ function mount(ctx) {
 
     // Build CSS variable overrides
     const declarations = [];
-    const alpha = Math.min(0.96, Math.max(0.2, Number(st.glassOpacity) || 0.72));
-    const sidebarAlpha = Math.min(0.96, Math.max(0.2, alpha - 0.06));
-    const cardAlpha = Math.min(0.96, Math.max(0.35, alpha + 0.08));
+    const alpha = Math.min(0.96, Math.max(0.2, Number(st.glassOpacity) || 0.78));
+    const sidebarAlpha = Math.min(0.96, Math.max(0.25, alpha - 0.06));
+    const cardAlpha = Math.min(0.96, Math.max(0.42, alpha + 0.08));
+    const sidebarGlassAlpha = Number(Math.min(0.92, Math.max(0.32, alpha * 0.84)).toFixed(2));
+    const contentGlassAlpha = Number(Math.min(0.86, Math.max(0.22, alpha * 0.56)).toFixed(2));
+    const glassBlurPx = Math.round(8 + alpha * 10);
 
-    const modeFlipped = modeOverride !== 'auto' && theme.vars && theme.mode !== modeOverride;
+    const modeFlipped = (modeOverride !== 'auto' || autoDarkFromWallpaper) && theme.vars && theme.mode !== effectiveMode;
     const fallbackDarkVars = {
       '--background': '#14161d',
       '--content': '#14161d',
       '--shell': '#101218',
       '--sidebar': '#101218',
       '--card': '#1b1e28',
-      '--card-border': 'rgba(255, 255, 255, 0.09)',
-      '--border': 'rgba(255, 255, 255, 0.08)',
+      '--card-border': 'rgba(255, 255, 255, 0.11)',
+      '--border': 'rgba(255, 255, 255, 0.09)',
       '--foreground': '#eef0f6',
-      '--secondary': 'rgba(255, 255, 255, 0.07)',
-      '--secondary-foreground': '#c8cddc',
-      '--muted': 'rgba(255, 255, 255, 0.05)',
-      '--muted-foreground': '#8e95aa',
-      '--placeholder': '#6d7488',
+      '--secondary': 'rgba(255, 255, 255, 0.08)',
+      '--secondary-foreground': '#d0d5e2',
+      '--muted': 'rgba(255, 255, 255, 0.06)',
+      '--muted-foreground': '#9aa2b8',
+      '--placeholder': '#7a8298',
+      '--link': '#7dd3fc',
       '--glass': '#1b1e28',
       '--onyx-frame': '#111319',
       '--onyx-raised': '#212532',
@@ -322,7 +409,7 @@ function mount(ctx) {
       '--ag-host-chat-bg': '#f8f9fb'
     };
 
-    if (theme.vars || modeOverride !== 'auto') {
+    if (theme.vars || modeOverride !== 'auto' || autoDarkFromWallpaper) {
       html.setAttribute('data-mavity-theme-active', theme.vars ? theme.id : ('override-' + effectiveMode));
       html.setAttribute('data-mavity-theme-mode', effectiveMode);
       declarations.push('color-scheme: ' + effectiveMode + ' !important;');
@@ -336,7 +423,7 @@ function mount(ctx) {
       if (theme.vars) {
         if (theme.vars['--primary']) mergedVars['--primary'] = theme.vars['--primary'];
         if (theme.vars['--primary-foreground']) mergedVars['--primary-foreground'] = theme.vars['--primary-foreground'];
-        if (theme.vars['--link']) mergedVars['--link'] = theme.vars['--link'];
+        if (theme.vars['--link'] && !modeFlipped) mergedVars['--link'] = theme.vars['--link'];
       }
 
       for (const [k, v] of Object.entries(mergedVars)) {
@@ -362,9 +449,9 @@ function mount(ctx) {
       }
 
       if (hasWallpaper) {
-        const surfRgb = (!modeFlipped && theme.surfaceRgb) ? theme.surfaceRgb : (effectiveMode === 'dark' ? '20, 22, 29' : '248, 249, 251');
-        const sideRgb = (!modeFlipped && theme.sidebarRgb) ? theme.sidebarRgb : (effectiveMode === 'dark' ? '16, 18, 24' : '241, 243, 246');
-        const cardRgb = (!modeFlipped && theme.cardRgb) ? theme.cardRgb : (effectiveMode === 'dark' ? '27, 30, 40' : '255, 255, 255');
+        const surfRgb = (!modeFlipped && theme.surfaceRgb) ? theme.surfaceRgb : (effectiveMode === 'dark' ? '16, 18, 25' : '248, 249, 251');
+        const sideRgb = (!modeFlipped && theme.sidebarRgb) ? theme.sidebarRgb : (effectiveMode === 'dark' ? '13, 15, 21' : '243, 245, 248');
+        const cardRgb = (!modeFlipped && theme.cardRgb) ? theme.cardRgb : (effectiveMode === 'dark' ? '26, 29, 39' : '255, 255, 255');
         declarations.push('--background: transparent !important;');
         declarations.push('--shell: transparent !important;');
         declarations.push('--content: rgba(' + surfRgb + ', ' + alpha + ') !important;');
@@ -373,13 +460,17 @@ function mount(ctx) {
         declarations.push('--onyx-frame: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
         declarations.push('--card: rgba(' + cardRgb + ', ' + cardAlpha + ') !important;');
         declarations.push('--glass: rgba(' + cardRgb + ', ' + cardAlpha + ') !important;');
+        declarations.push('--mavity-wp-sidebar-bg: rgba(' + sideRgb + ', ' + sidebarGlassAlpha + ') !important;');
+        declarations.push('--mavity-wp-content-bg: rgba(' + surfRgb + ', ' + contentGlassAlpha + ') !important;');
+        declarations.push('--mavity-wp-glass-blur: ' + glassBlurPx + 'px !important;');
+        declarations.push('--mavity-wp-border: ' + (effectiveMode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)') + ' !important;');
       }
     } else if (hasWallpaper) {
       html.setAttribute('data-mavity-theme-active', 'native-wallpaper');
-      html.removeAttribute('data-mavity-theme-mode');
-      const isDark = detectNativeIsDark();
-      const surfRgb = isDark ? '20, 21, 26' : '255, 255, 255';
-      const sideRgb = isDark ? '16, 17, 22' : '250, 250, 250';
+      html.setAttribute('data-mavity-theme-mode', effectiveMode);
+      const isDark = effectiveMode === 'dark';
+      const surfRgb = isDark ? '16, 18, 25' : '252, 253, 255';
+      const sideRgb = isDark ? '13, 15, 21' : '246, 248, 251';
       declarations.push('--mavity-surface-solid: ' + (isDark ? '#181a20' : '#ffffff') + ' !important;');
       declarations.push('--background: transparent !important;');
       declarations.push('--shell: transparent !important;');
@@ -389,6 +480,10 @@ function mount(ctx) {
       declarations.push('--onyx-frame: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
       declarations.push('--card: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
       declarations.push('--glass: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
+      declarations.push('--mavity-wp-sidebar-bg: rgba(' + sideRgb + ', ' + sidebarGlassAlpha + ') !important;');
+      declarations.push('--mavity-wp-content-bg: rgba(' + surfRgb + ', ' + contentGlassAlpha + ') !important;');
+      declarations.push('--mavity-wp-glass-blur: ' + glassBlurPx + 'px !important;');
+      declarations.push('--mavity-wp-border: ' + (isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)') + ' !important;');
     } else {
       html.removeAttribute('data-mavity-theme-active');
       html.removeAttribute('data-mavity-theme-mode');
@@ -572,6 +667,10 @@ function mount(ctx) {
     panel._mavityChatImages = chatImages;
 
     const curMode = st.colorMode || 'auto';
+    const curPos = st.wallpaperPosition || 'center';
+    const autoHintHtml = (curMode === 'auto' && lastAutoContrastTone)
+      ? '<div class="mavity-tp-auto-hint">' + t(lastAutoContrastTone === 'dark' ? 'autoDarkHint' : 'autoLightHint') + '</div>'
+      : '';
 
     panel.innerHTML =
       '<div class="mavity-tp-header">' +
@@ -585,6 +684,7 @@ function mount(ctx) {
           '<button type="button" class="mavity-tp-seg-btn' + (curMode === 'light' ? ' mavity-active' : '') + '" data-color-mode="light">' + t('modeLight') + '</button>' +
           '<button type="button" class="mavity-tp-seg-btn' + (curMode === 'dark' ? ' mavity-active' : '') + '" data-color-mode="dark">' + t('modeDark') + '</button>' +
         '</div>' +
+        autoHintHtml +
       '</div>' +
       '<div class="mavity-tp-section">' +
         '<div class="mavity-tp-section-label">' + t('sectionThemes') + '</div>' +
@@ -619,6 +719,14 @@ function mount(ctx) {
           '<input type="range" class="mavity-slider" min="0" max="0.65" step="0.02" data-slider="scrimOpacity" value="' + st.scrimOpacity + '" style="--mavity-pct:' + sliderPct(st.scrimOpacity, 0, 0.65) + '" />' +
           '<span class="mavity-tp-slider-val" data-val="scrimOpacity">' + Math.round(st.scrimOpacity * 100) + '%</span>' +
         '</div>' +
+        '<div class="mavity-tp-slider-row" style="margin-top:10px">' +
+          '<span>' + t('wpPosition') + '</span>' +
+          '<div class="mavity-tp-seg" style="flex:1">' +
+            '<button type="button" class="mavity-tp-seg-btn' + (curPos === 'top' ? ' mavity-active' : '') + '" data-wp-pos="top">' + t('posTop') + '</button>' +
+            '<button type="button" class="mavity-tp-seg-btn' + (curPos === 'center' ? ' mavity-active' : '') + '" data-wp-pos="center">' + t('posCenter') + '</button>' +
+            '<button type="button" class="mavity-tp-seg-btn' + (curPos === 'bottom' ? ' mavity-active' : '') + '" data-wp-pos="bottom">' + t('posBottom') + '</button>' +
+          '</div>' +
+        '</div>' +
       '</div>' +
       '<div class="mavity-tp-footer">' +
         '<span class="mavity-tp-hint">' + t('savedHint') + '</span>' +
@@ -639,12 +747,21 @@ function mount(ctx) {
   });
 
   panel.addEventListener('click', (ev) => {
-    const target = ev.target.closest('[data-color-mode], [data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
+    const target = ev.target.closest('[data-color-mode], [data-wp-pos], [data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
     if (!target) return;
 
     const colorMode = target.getAttribute('data-color-mode');
     if (colorMode) {
       st.colorMode = colorMode;
+      saveState(cfg.storageKey, st);
+      applyThemeAndWallpaper();
+      renderPanel();
+      return;
+    }
+
+    const wpPos = target.getAttribute('data-wp-pos');
+    if (wpPos) {
+      st.wallpaperPosition = wpPos;
       saveState(cfg.storageKey, st);
       applyThemeAndWallpaper();
       renderPanel();
@@ -702,6 +819,7 @@ function mount(ctx) {
         wallpaperId: 'none',
         customWallpaper: '',
         customWallpaperType: 'image',
+        wallpaperPosition: 'center',
         glassOpacity: 0.82,
         blurPx: 0,
         scrimOpacity: 0.16

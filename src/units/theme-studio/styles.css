@@ -19,11 +19,11 @@
   position: absolute;
   inset: -24px;
   background-size: cover;
-  background-position: center;
+  background-position: var(--mavity-wp-position, 50% 50%);
   background-repeat: no-repeat;
   filter: blur(var(--mavity-wp-blur, 0px));
   transform: scale(1.03);
-  transition: background-image 0.25s ease, filter 0.15s ease;
+  transition: background-image 0.25s ease, background-position 0.2s ease, filter 0.15s ease;
 }
 
 #mavity-wallpaper-layer .mavity-wp-media.mavity-wp-live {
@@ -43,6 +43,7 @@
   width: calc(100% + 48px);
   height: calc(100% + 48px);
   object-fit: cover;
+  object-position: var(--mavity-wp-position, 50% 50%);
   filter: blur(var(--mavity-wp-blur, 0px));
   transform: scale(1.03);
   display: none;
@@ -67,6 +68,55 @@ html[data-mavity-wallpaper-active="true"] body {
 html[data-mavity-wallpaper-active="true"] body > #root {
   position: relative;
   z-index: 1;
+}
+
+/* Layered frosted-glass surfaces when a wallpaper is active so the photo shines
+ * through gracefully while sidebar, header, and chat prose stay 100% legible. */
+html[data-mavity-wallpaper-active="true"] [data-testid="conversation-list-sidebar"] {
+  background: var(--mavity-wp-sidebar-bg, rgba(20, 22, 29, 0.68)) !important;
+  backdrop-filter: blur(var(--mavity-wp-glass-blur, 14px)) saturate(1.22);
+  -webkit-backdrop-filter: blur(var(--mavity-wp-glass-blur, 14px)) saturate(1.22);
+  border-right: 1px solid var(--mavity-wp-border, rgba(255, 255, 255, 0.08)) !important;
+}
+
+html[data-mavity-wallpaper-active="true"] [data-testid="conversation-view"] {
+  background: var(--mavity-wp-content-bg, rgba(20, 22, 29, 0.44)) !important;
+  backdrop-filter: blur(calc(var(--mavity-wp-glass-blur, 14px) * 0.42)) saturate(1.12);
+  -webkit-backdrop-filter: blur(calc(var(--mavity-wp-glass-blur, 14px) * 0.42)) saturate(1.12);
+}
+
+html[data-mavity-wallpaper-active="true"] [data-testid="agent-input-box"],
+html[data-mavity-wallpaper-active="true"] [data-testid="user-message"] {
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="dark"] [data-testid="conversation-list-sidebar"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="dark"] [data-testid="planner-response-text"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="dark"] [data-markdown-root] {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="light"] [data-testid="conversation-list-sidebar"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="light"] [data-testid="planner-response-text"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="light"] [data-markdown-root] {
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.42);
+}
+
+html[data-mavity-theme-mode="dark"] [data-markdown-root] a,
+html[data-mavity-theme-mode="dark"] [data-testid="planner-response-text"] a {
+  color: var(--link, #7dd3fc) !important;
+}
+
+.mavity-tp-auto-hint {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--secondary-foreground, #3f3f46);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 22%, transparent);
 }
 
 /* Crisp dark-theme text & surface contrast even when Antigravity host is in Light mode */
