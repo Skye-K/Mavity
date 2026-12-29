@@ -1056,14 +1056,15 @@ function mount(ctx) {
       tagged.add(el);
     }
 
-    // 1. Left edge: sidebar rail (walk up while still strictly a left column)
+    // 1. Left edge: entire left sidebar rail (walk up all wrapper levels while strictly a left column,
+    // so "+ 新建对话 / 自动化 / 插件", conversation list, and bottom account switcher all glide left together)
     const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
     if (sidebar) {
       let leftTarget = sidebar;
       let p = sidebar.parentElement;
-      for (let i = 0; i < 3 && p && p.id !== 'root' && p !== document.body; i++) {
+      for (let i = 0; i < 12 && p && p.id !== 'root' && p !== document.body; i++) {
         const r = p.getBoundingClientRect();
-        if (r.left <= 8 && r.width > 120 && r.width <= Math.min(440, vw * 0.42)) {
+        if (r.left <= 12 && r.width > 120 && r.width <= Math.min(480, vw * 0.42)) {
           leftTarget = p;
           p = p.parentElement;
         } else {
