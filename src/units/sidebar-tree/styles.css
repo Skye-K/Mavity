@@ -216,7 +216,7 @@
 }
 
 [data-testid="conversation-row-sidebar"][data-pinned="true"][data-mavity-proj]:hover::after {
-  opacity: 0.35;
+  opacity: 0;
 }
 
 /* Custom Theme-Adaptive Project Tooltip (replaces ugly native browser title box) */

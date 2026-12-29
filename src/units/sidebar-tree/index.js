@@ -155,7 +155,7 @@ function createFolderElement({ key, label, count, level, collapsed, y, indentCla
 /**
  * Clean all Mavity classes, custom properties, and synthetic folder nodes from a list container.
  */
-function clearLayout(listContainer) {
+function clearLayout(listContainer, clearPinnedTags = false) {
   if (!listContainer) return;
 
   listContainer.classList.remove('mavity-managed-list');
@@ -172,9 +172,11 @@ function clearLayout(listContainer) {
     row.style.removeProperty('--mavity-y');
   });
 
-  listContainer.querySelectorAll('[data-mavity-proj]').forEach((el) => {
-    el.removeAttribute('data-mavity-proj');
-  });
+  if (clearPinnedTags) {
+    listContainer.querySelectorAll('[data-mavity-proj]').forEach((el) => {
+      el.removeAttribute('data-mavity-proj');
+    });
+  }
 }
 
 let state = null;
@@ -727,6 +729,25 @@ function mount(ctx) {
     return { nodes: sortedFolders.concat(plainNodes), hasFolders: true };
   }
 
+  function tagPinnedProjectPills(list) {
+    if (!cfg.enablePinnedProjectGrouping || !list) return;
+    const pinnedDomRows = list.querySelectorAll('[data-testid="conversation-row-sidebar"][data-pinned="true"][data-cascade-id]');
+    if (pinnedDomRows.length === 0) return;
+    const cascadeProjectMap = resolveCascadeProjectMap();
+    pinnedDomRows.forEach((rowEl) => {
+      const cid = rowEl.getAttribute('data-cascade-id');
+      const projName = cid ? cascadeProjectMap.get(cid) : '';
+      if (projName) {
+        if (rowEl.getAttribute('data-mavity-proj') !== projName) {
+          rowEl.setAttribute('data-mavity-proj', projName);
+        }
+        if (rowEl.hasAttribute('title')) rowEl.removeAttribute('title');
+      } else {
+        rowEl.removeAttribute('data-mavity-proj');
+      }
+    });
+  }
+
   function applyTree() {
     if (applying) return;
     const sc = selectors.getScrollContainer();
@@ -735,9 +756,13 @@ function mount(ctx) {
 
     applying = true;
     try {
-      // Only activate in Projects view; restore native layout in Idle/other views
+      // Always tag visible Pinned conversations FIRST — independent of whether "Projects" header
+      // is currently mounted in the virtualizer viewport (e.g. when scrolled to top with 20+ pinned chats)
+      tagPinnedProjectPills(list);
+
+      // Only activate folder tree in Projects view; restore native layout in Idle/other views
       if (!selectors.isProjectsViewActive(list)) {
-        clearLayout(list);
+        clearLayout(list, false);
         ctx.debug('Projects view not active; native layout preserved.');
         return;
       }
@@ -774,27 +799,6 @@ function mount(ctx) {
         if (bottom > nativeRenderedBottom) nativeRenderedBottom = bottom;
       }
       const offscreenTail = Math.max(0, nativeListHeight - nativeRenderedBottom);
-
-      // Tag every visible Pinned conversation with a zero-displacement Project pill
-      // (0px vertical shift so Antigravity's virtualized scroll NEVER jumps or drops rows!)
-      if (cfg.enablePinnedProjectGrouping) {
-        const pinnedDomRows = list.querySelectorAll('[data-testid="conversation-row-sidebar"][data-pinned="true"][data-cascade-id]');
-        if (pinnedDomRows.length > 0) {
-          const cascadeProjectMap = resolveCascadeProjectMap();
-          pinnedDomRows.forEach((rowEl) => {
-            const cid = rowEl.getAttribute('data-cascade-id');
-            const projName = cid ? cascadeProjectMap.get(cid) : '';
-            if (projName) {
-              if (rowEl.getAttribute('data-mavity-proj') !== projName) {
-                rowEl.setAttribute('data-mavity-proj', projName);
-              }
-              if (rowEl.hasAttribute('title')) rowEl.removeAttribute('title');
-            } else {
-              rowEl.removeAttribute('data-mavity-proj');
-            }
-          });
-        }
-      }
 
       // Rows strictly before or including the Projects header remain at exact native coordinates
       for (let i = 0; i <= projectsSectionIdx; i++) {
@@ -1183,7 +1187,7 @@ function mount(ctx) {
       delete window.__MAVITY_TREE__;
       const sc = selectors.getScrollContainer();
       const list = selectors.getListContainer(sc);
-      clearLayout(list);
+      clearLayout(list, true);
     }
   };
 }
