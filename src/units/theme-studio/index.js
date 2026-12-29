@@ -366,9 +366,10 @@ function mount(ctx) {
     const alpha = Math.min(0.96, Math.max(0.2, Number(st.glassOpacity) || 0.78));
     const sidebarAlpha = Math.min(0.96, Math.max(0.25, alpha - 0.06));
     const cardAlpha = Math.min(0.96, Math.max(0.42, alpha + 0.08));
-    const sidebarGlassAlpha = Number(Math.min(0.92, Math.max(0.32, alpha * 0.84)).toFixed(2));
     const contentGlassAlpha = Number(Math.min(0.86, Math.max(0.22, alpha * 0.56)).toFixed(2));
+    const sidebarTintAlpha = Number(Math.min(0.56, Math.max(0.10, alpha * 0.36)).toFixed(2));
     const glassBlurPx = Math.round(8 + alpha * 10);
+    const scrimBlurPx = Math.round(4 + alpha * 8);
 
     const modeFlipped = (modeOverride !== 'auto' || autoDarkFromWallpaper) && theme.vars && theme.mode !== effectiveMode;
     const fallbackDarkVars = {
@@ -456,6 +457,9 @@ function mount(ctx) {
         const surfRgb = (!modeFlipped && theme.surfaceRgb) ? theme.surfaceRgb : (effectiveMode === 'dark' ? '16, 18, 25' : '248, 249, 251');
         const sideRgb = (!modeFlipped && theme.sidebarRgb) ? theme.sidebarRgb : (effectiveMode === 'dark' ? '13, 15, 21' : '243, 245, 248');
         const cardRgb = (!modeFlipped && theme.cardRgb) ? theme.cardRgb : (effectiveMode === 'dark' ? '26, 29, 39' : '255, 255, 255');
+        const fullVeilAlpha = Number(Math.min(0.88, Math.max(0.14, contentGlassAlpha * 0.78 + Number(st.scrimOpacity || 0) * 0.7)).toFixed(2));
+        wpLayer.style.setProperty('--mavity-wp-scrim', 'rgba(' + surfRgb + ', ' + fullVeilAlpha + ')');
+        wpLayer.style.setProperty('--mavity-wp-scrim-blur', scrimBlurPx + 'px');
         declarations.push('--background: transparent !important;');
         declarations.push('--shell: transparent !important;');
         declarations.push('--content: rgba(' + surfRgb + ', ' + alpha + ') !important;');
@@ -464,8 +468,7 @@ function mount(ctx) {
         declarations.push('--onyx-frame: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
         declarations.push('--card: rgba(' + cardRgb + ', ' + cardAlpha + ') !important;');
         declarations.push('--glass: rgba(' + cardRgb + ', ' + cardAlpha + ') !important;');
-        declarations.push('--mavity-wp-sidebar-bg: rgba(' + sideRgb + ', ' + sidebarGlassAlpha + ') !important;');
-        declarations.push('--mavity-wp-content-bg: rgba(' + surfRgb + ', ' + contentGlassAlpha + ') !important;');
+        declarations.push('--mavity-wp-sidebar-bg: rgba(' + sideRgb + ', ' + sidebarTintAlpha + ') !important;');
         declarations.push('--mavity-wp-glass-blur: ' + glassBlurPx + 'px !important;');
         declarations.push('--mavity-wp-border: ' + (effectiveMode === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)') + ' !important;');
       }
@@ -475,6 +478,9 @@ function mount(ctx) {
       const isDark = effectiveMode === 'dark';
       const surfRgb = isDark ? '16, 18, 25' : '252, 253, 255';
       const sideRgb = isDark ? '13, 15, 21' : '246, 248, 251';
+      const fullVeilAlpha = Number(Math.min(0.88, Math.max(0.14, contentGlassAlpha * 0.78 + Number(st.scrimOpacity || 0) * 0.7)).toFixed(2));
+      wpLayer.style.setProperty('--mavity-wp-scrim', 'rgba(' + surfRgb + ', ' + fullVeilAlpha + ')');
+      wpLayer.style.setProperty('--mavity-wp-scrim-blur', scrimBlurPx + 'px');
       declarations.push('--mavity-surface-solid: ' + (isDark ? '#181a20' : '#ffffff') + ' !important;');
       declarations.push('--background: transparent !important;');
       declarations.push('--shell: transparent !important;');
@@ -484,8 +490,7 @@ function mount(ctx) {
       declarations.push('--onyx-frame: rgba(' + sideRgb + ', ' + sidebarAlpha + ') !important;');
       declarations.push('--card: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
       declarations.push('--glass: rgba(' + surfRgb + ', ' + cardAlpha + ') !important;');
-      declarations.push('--mavity-wp-sidebar-bg: rgba(' + sideRgb + ', ' + sidebarGlassAlpha + ') !important;');
-      declarations.push('--mavity-wp-content-bg: rgba(' + surfRgb + ', ' + contentGlassAlpha + ') !important;');
+      declarations.push('--mavity-wp-sidebar-bg: rgba(' + sideRgb + ', ' + sidebarTintAlpha + ') !important;');
       declarations.push('--mavity-wp-glass-blur: ' + glassBlurPx + 'px !important;');
       declarations.push('--mavity-wp-border: ' + (isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)') + ' !important;');
     } else {
