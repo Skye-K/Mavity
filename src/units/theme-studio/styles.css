@@ -184,11 +184,15 @@ html[data-mavity-screensaver="true"] #mavity-island-dock {
   pointer-events: none !important;
 }
 
-html[data-mavity-screensaver="true"] #mavity-dock,
+#mavity-bottom-dock {
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+
+html[data-mavity-screensaver="true"] #mavity-bottom-dock,
 html[data-mavity-screensaver="true"] #mavity-status-badge,
 html[data-mavity-screensaver="true"] #mavity-theme-panel,
 html[data-mavity-screensaver="true"] .mavity-panel-open {
-  transform: translate3d(0, 130%, 0) !important;
+  transform: translate3d(0, 140%, 0) !important;
   opacity: 0 !important;
   pointer-events: none !important;
   transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease !important;
