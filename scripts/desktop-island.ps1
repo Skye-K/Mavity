@@ -122,7 +122,7 @@ $script:cachedAgyHwnd = [IntPtr]::Zero
 $script:cachedAgyPid = 0
 
 function Get-AntigravityMainWindow {
-  if ($script:cachedAgyHwnd -ne [IntPtr]::Zero -and [MavityWin32]::IsWindow($script:cachedAgyHwnd)) {
+  if ($script:cachedAgyHwnd -ne [IntPtr]::Zero -and [MavityWin32]::IsWindow($script:cachedAgyHwnd) -and [MavityWin32]::IsWindowVisible($script:cachedAgyHwnd)) {
     return $script:cachedAgyHwnd
   }
   $agy = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
@@ -1009,11 +1009,12 @@ function Update-IslandUI {
   if ($mode -eq 'always') {
     $shouldShow = $true
   } elseif ($mode -eq 'background') {
-    if ($st.windowHidden -eq $true) {
-      $shouldShow = $true
-      $instantRelay = $true
+    # Win32 foreground/occlusion check is authoritative: never show Desktop Island over a visible Antigravity window
+    if ($agyVisible) {
+      $shouldShow = $false
     } else {
-      $shouldShow = (-not $agyVisible)
+      $shouldShow = $true
+      $instantRelay = ($st.windowHidden -eq $true)
     }
   }
 

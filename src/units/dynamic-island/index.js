@@ -381,6 +381,9 @@ function mount(ctx) {
     return '<span class="mavity-di-wave"><i></i><i></i><i></i></span>';
   }
 
+  // Defensive idempotency: remove any stray dock before creating a new one
+  document.querySelectorAll('#mavity-island-dock').forEach((el) => el.remove());
+
   // Build persistent Split-Island DOM structure ONCE (Dock -> Main Island + Perfect-Circle Satellite Bubble)
   const dock = document.createElement('div');
   dock.id = 'mavity-island-dock';
@@ -566,7 +569,7 @@ function mount(ctx) {
         const mode = cfg.desktopMode || 'background';
         if (mode === 'off') {
           setHandoffState(false);
-        } else if (document.hidden || data.desktopVisible) {
+        } else if (mode === 'always' || document.hidden || data.desktopVisible) {
           setHandoffState(true);
         } else {
           setHandoffState(false);
@@ -896,11 +899,12 @@ function mount(ctx) {
     }
   }
   function onVisibilityOrFocus() {
-    if ((cfg.desktopMode || 'background') === 'off') {
+    const mode = cfg.desktopMode || 'background';
+    if (mode === 'off') {
       setHandoffState(false);
       return;
     }
-    if (document.hidden) {
+    if (mode === 'always' || document.hidden) {
       setHandoffState(true);
     } else {
       // Force layout commit while tucked at -28px/opacity:0, then release on next frame for a clean spring drop-in
