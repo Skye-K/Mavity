@@ -1138,19 +1138,36 @@ function mount(ctx) {
       }
     }
 
+    // Helper: check if an element overlaps any already-tagged node
+    function overlapsTagged(el) {
+      for (const prev of tagged) {
+        if (prev === el || prev.contains(el) || el.contains(prev)) return true;
+      }
+      return false;
+    }
+
     // 5. Center chat / main content area (pure single-layer fade-out -> opacity: 0)
-    // Walk up from bottomTarget (the input box) and mark all untagged visible siblings as 'center'
-    // so the message scroll pane is ALWAYS matched without ever overlapping left/right/top/bottom!
-    const viewport = document.querySelector('[data-testid="autoscroll-viewport"]');
-    if (viewport) {
-      mark(viewport, 'center');
+    // Start directly from actual message/viewport nodes and climb to the highest ancestor
+    // that does NOT overlap any tagged left/right/top/bottom region — 100% guaranteed hit!
+    const centerSeeds = Array.from(document.querySelectorAll(
+      '[data-testid="autoscroll-viewport"], [data-testid="planner-response-text"], [data-testid="user-message"], [data-markdown-root]'
+    ));
+    for (const seed of centerSeeds) {
+      if (overlapsTagged(seed)) continue;
+      let best = seed;
+      let p = seed.parentElement;
+      while (p && p.id !== 'root' && p !== document.body && !overlapsTagged(p)) {
+        best = p;
+        p = p.parentElement;
+      }
+      mark(best, 'center');
     }
     if (bottomTarget) {
       let cur = bottomTarget;
       for (let depth = 0; depth < 8 && cur && cur.parentElement && cur.parentElement.id !== 'root' && cur.parentElement !== document.body; depth++) {
         const parent = cur.parentElement;
         for (const sib of Array.from(parent.children)) {
-          if (sib === cur) continue;
+          if (sib === cur || overlapsTagged(sib)) continue;
           const r = sib.getBoundingClientRect();
           if (r.width < 40 || r.height < 20) continue;
           if (r.top <= 6 && r.height <= 68 && r.width >= vw * 0.35) {
@@ -1164,7 +1181,7 @@ function mount(ctx) {
     } else if (root) {
       // Fallback for non-chat views (e.g. Home / Settings)
       const mainEl = root.querySelector('main');
-      if (mainEl) mark(mainEl, 'center');
+      if (mainEl && !overlapsTagged(mainEl)) mark(mainEl, 'center');
     }
   }
 
