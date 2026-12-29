@@ -16,8 +16,15 @@
 [data-testid="load-older-messages-button"],
 button[aria-label="Scroll to Top"],
 button[aria-label*="Scroll to top" i],
-button[aria-label*="回到顶部"] {
-  margin-top: 42px !important;
+button[aria-label*="回到顶部"],
+button[aria-label*="滚动到顶部"],
+button[aria-label*="返回顶部"],
+button[title*="Scroll to top" i],
+button[title*="回到顶部"],
+button[title*="滚动到顶部"],
+button[title*="返回顶部"] {
+  margin-top: 52px !important;
+  transition: opacity 0.45s ease, transform 0.45s ease;
 }
 
 #mavity-island-dock {

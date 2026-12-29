@@ -177,7 +177,15 @@ html[data-mavity-screensaver="true"] [data-mavity-ss="bottom"] {
   will-change: opacity;
 }
 
-html[data-mavity-screensaver="true"] [data-mavity-ss="center"] {
+html[data-mavity-screensaver="true"] [data-mavity-ss="center"],
+html[data-mavity-screensaver="true"] [data-testid="load-older-messages-button"],
+html[data-mavity-screensaver="true"] button[aria-label*="Scroll to top" i],
+html[data-mavity-screensaver="true"] button[aria-label*="回到顶部"],
+html[data-mavity-screensaver="true"] button[aria-label*="滚动到顶部"],
+html[data-mavity-screensaver="true"] button[aria-label*="返回顶部"],
+html[data-mavity-screensaver="true"] button[title*="Scroll to top" i],
+html[data-mavity-screensaver="true"] button[title*="滚动到顶部"],
+html[data-mavity-screensaver="true"] button[title*="返回顶部"] {
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1) !important;
