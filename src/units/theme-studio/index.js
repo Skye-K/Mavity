@@ -1183,6 +1183,23 @@ function mount(ctx) {
       const mainEl = root.querySelector('main');
       if (mainEl && !overlapsTagged(mainEl)) mark(mainEl, 'center');
     }
+
+    // 6. Sweep any remaining untagged floating buttons/overlays inside #root
+    // (e.g. Scroll-to-Top ↑, Scroll-to-Bottom ↓, top titlebar icons) so nothing lingers on the wallpaper
+    if (root) {
+      for (const btn of root.querySelectorAll('button')) {
+        if (overlapsTagged(btn)) continue;
+        const r = btn.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (r.top <= 48) {
+          mark(btn, 'top');
+        } else if (r.bottom >= vh - 80) {
+          mark(btn, 'bottom');
+        } else {
+          mark(btn, 'center');
+        }
+      }
+    }
   }
 
   function enterScreensaver(opts) {
