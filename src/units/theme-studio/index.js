@@ -1188,7 +1188,7 @@ function mount(ctx) {
     clearTimeout(screensaverCleanupTimer);
     screensaverCleanupTimer = setTimeout(() => {
       if (!screensaverActive) clearScreensaverTags();
-    }, 1500);
+    }, 2100);
     return true;
   }
 
