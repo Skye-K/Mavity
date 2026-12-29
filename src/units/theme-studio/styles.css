@@ -119,6 +119,190 @@ html[data-mavity-theme-mode="dark"] [data-testid="planner-response-text"] a {
   border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 22%, transparent);
 }
 
+.mavity-tp-seg-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.mavity-tp-ss-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mavity-tp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--secondary-foreground, #3f3f46);
+  cursor: pointer;
+  user-select: none;
+}
+
+.mavity-tp-check input {
+  accent-color: var(--primary, #2f75c3);
+  cursor: pointer;
+}
+
+/* ============================================================================
+ * Wallpaper Screensaver Mode — 4-Way Edge Glide-Out & Full HD Wallpaper Showcase
+ * ============================================================================ */
+[data-mavity-ss] {
+  transition:
+    transform 0.62s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform, opacity;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="left"] {
+  transform: translate3d(-112%, 0, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="right"] {
+  transform: translate3d(112%, 0, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="top"] {
+  transform: translate3d(0, -125%, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="bottom"] {
+  transform: translate3d(0, 125%, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="center"] {
+  transform: scale(0.975) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Glide Mavity's own chrome cleanly out to its nearest edge */
+html[data-mavity-screensaver="true"] #mavity-island-dock {
+  transform: translateX(-50%) translateY(-140px) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] #mavity-dock,
+html[data-mavity-screensaver="true"] #mavity-status-badge,
+html[data-mavity-screensaver="true"] #mavity-theme-panel,
+html[data-mavity-screensaver="true"] .mavity-panel-open {
+  transform: translate3d(0, 130%, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease !important;
+}
+
+html[data-mavity-screensaver="true"] #mavity-outline-fab,
+html[data-mavity-screensaver="true"] #mavity-outline-panel {
+  transform: translate3d(130%, 0, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease !important;
+}
+
+/* Clear frosted veil & scrim during screensaver so the pure HD wallpaper shines */
+html[data-mavity-screensaver="true"] [data-testid="conversation-view"],
+html[data-mavity-screensaver="true"] [data-testid="conversation-list-sidebar"] {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: transparent !important;
+}
+
+html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-media,
+html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-video {
+  filter: blur(0px) !important;
+  animation: mavity-ss-breathe 26s ease-in-out infinite alternate;
+}
+
+html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-scrim {
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.28) 100%) !important;
+}
+
+@keyframes mavity-ss-breathe {
+  0% { transform: scale(1.01); }
+  100% { transform: scale(1.06); }
+}
+
+/* Minimal translucent lock-screen clock HUD */
+#mavity-screensaver-hud {
+  position: fixed;
+  left: 44px;
+  bottom: 40px;
+  z-index: 2147483646;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity 0.55s ease 0.18s, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.18s;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+}
+
+html[data-mavity-screensaver="true"] #mavity-screensaver-hud.mavity-ss-hud-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.mavity-ss-time {
+  font-size: 64px;
+  font-weight: 200;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mavity-ss-date {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  opacity: 0.88;
+}
+
+.mavity-ss-status {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: rgba(15, 18, 25, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.mavity-ss-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.75);
+}
+
+.mavity-ss-hint {
+  margin-top: 10px;
+  font-size: 11px;
+  opacity: 0.56;
+  letter-spacing: 0.03em;
+}
+
 /* Crisp dark-theme text & surface contrast even when Antigravity host is in Light mode */
 html[data-mavity-theme-mode="dark"] body,
 html[data-mavity-theme-mode="dark"] #root,

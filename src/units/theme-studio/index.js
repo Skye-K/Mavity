@@ -32,6 +32,8 @@ function loadState(storageKey, cfg) {
     customWallpaper: cfg.defaultCustomWallpaper || '',
     customWallpaperType: 'image', // 'image' | 'video'
     wallpaperPosition: 'center', // 'top' | 'center' | 'bottom'
+    screensaverIdleMin: 3, // 0 = off, or idle minutes (1 / 3 / 5 / 10)
+    screensaverClock: true,
     glassOpacity: Number.isFinite(cfg.defaultGlassOpacity) ? cfg.defaultGlassOpacity : 0.82,
     blurPx: Number.isFinite(cfg.defaultBlurPx) ? cfg.defaultBlurPx : 0,
     scrimOpacity: Number.isFinite(cfg.defaultScrimOpacity) ? cfg.defaultScrimOpacity : 0.16
@@ -61,6 +63,8 @@ function saveState(storageKey, st, bridgeUrl) {
         customWallpaper: typeof st.customWallpaper === 'string' && !st.customWallpaper.startsWith('data:') ? st.customWallpaper : '',
         customWallpaperType: st.customWallpaperType,
         wallpaperPosition: st.wallpaperPosition || 'center',
+        screensaverIdleMin: Number.isFinite(Number(st.screensaverIdleMin)) ? Number(st.screensaverIdleMin) : 3,
+        screensaverClock: st.screensaverClock !== false,
         glassOpacity: st.glassOpacity,
         blurPx: st.blurPx,
         scrimOpacity: st.scrimOpacity
@@ -728,6 +732,23 @@ function mount(ctx) {
           '</div>' +
         '</div>' +
       '</div>' +
+      '<div class="mavity-tp-section">' +
+        '<div class="mavity-tp-section-label">' + t('sectionScreensaver') + '</div>' +
+        '<div class="mavity-tp-seg mavity-tp-seg-5">' +
+          [0, 1, 3, 5, 10].map((m) => {
+            const curMin = Number.isFinite(Number(st.screensaverIdleMin)) ? Number(st.screensaverIdleMin) : 3;
+            const lbl = m === 0 ? t('ssOff') : (m + t('ssMin'));
+            return '<button type="button" class="mavity-tp-seg-btn' + (curMin === m ? ' mavity-active' : '') + '" data-ss-min="' + m + '">' + lbl + '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="mavity-tp-ss-row">' +
+          '<label class="mavity-tp-check">' +
+            '<input type="checkbox" data-ss-clock="true"' + (st.screensaverClock !== false ? ' checked' : '') + ' />' +
+            '<span>' + t('ssClock') + '</span>' +
+          '</label>' +
+          '<button type="button" class="mavity-tp-btn mavity-tp-btn-primary" data-action="preview-screensaver"' + (resolveWallpaperInfo().active ? '' : ' disabled style="opacity:0.45;cursor:not-allowed" title="' + t('ssNeedWallpaper') + '"') + '>' + t('ssPreview') + '</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="mavity-tp-footer">' +
         '<span class="mavity-tp-hint">' + t('savedHint') + '</span>' +
         '<button type="button" class="mavity-tp-btn" style="display:inline-flex;align-items:center;gap:5px" data-action="reset">' + ctx.icon('reset', { size: 12 }) + '<span>' + t('reset') + '</span></button>' +
@@ -747,7 +768,7 @@ function mount(ctx) {
   });
 
   panel.addEventListener('click', (ev) => {
-    const target = ev.target.closest('[data-color-mode], [data-wp-pos], [data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
+    const target = ev.target.closest('[data-color-mode], [data-wp-pos], [data-ss-min], [data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
     if (!target) return;
 
     const colorMode = target.getAttribute('data-color-mode');
@@ -764,6 +785,14 @@ function mount(ctx) {
       st.wallpaperPosition = wpPos;
       saveState(cfg.storageKey, st);
       applyThemeAndWallpaper();
+      renderPanel();
+      return;
+    }
+
+    const ssMin = target.getAttribute('data-ss-min');
+    if (ssMin !== null) {
+      st.screensaverIdleMin = Number(ssMin) || 0;
+      saveState(cfg.storageKey, st);
       renderPanel();
       return;
     }
@@ -812,6 +841,10 @@ function mount(ctx) {
         applyThemeAndWallpaper();
         renderPanel();
       }
+    } else if (action === 'preview-screensaver') {
+      if (resolveWallpaperInfo().active) {
+        enterScreensaver({ preview: true });
+      }
     } else if (action === 'reset') {
       st = {
         themeId: 'native',
@@ -820,6 +853,8 @@ function mount(ctx) {
         customWallpaper: '',
         customWallpaperType: 'image',
         wallpaperPosition: 'center',
+        screensaverIdleMin: 3,
+        screensaverClock: true,
         glassOpacity: 0.82,
         blurPx: 0,
         scrimOpacity: 0.16
@@ -848,6 +883,9 @@ function mount(ctx) {
 
   panel.addEventListener('change', (ev) => {
     if (ev.target.getAttribute('data-slider')) {
+      saveState(cfg.storageKey, st);
+    } else if (ev.target.getAttribute('data-ss-clock') === 'true') {
+      st.screensaverClock = Boolean(ev.target.checked);
       saveState(cfg.storageKey, st);
     }
   });
@@ -981,14 +1019,264 @@ function mount(ctx) {
 
   // Power-saving auto-pause for dynamic video wallpapers when window is minimized/hidden
   function onVisibilityChange() {
-    if (!wpVideo.classList.contains('mavity-wp-video-active')) return;
     if (document.hidden) {
-      wpVideo.pause();
+      if (wpVideo.classList.contains('mavity-wp-video-active')) wpVideo.pause();
     } else {
-      wpVideo.play().catch(() => {});
+      lastActivityAt = Date.now();
+      if (wpVideo.classList.contains('mavity-wp-video-active')) wpVideo.play().catch(() => {});
     }
   }
   document.addEventListener('visibilitychange', onVisibilityChange);
+
+  // ============================================================================
+  // Wallpaper Screensaver Mode (4-way edge glide-out when idle + wallpaper active)
+  // ============================================================================
+  let screensaverActive = false;
+  let screensaverArmedAt = 0;
+  let screensaverCleanupTimer = null;
+  let screensaverClockTimer = null;
+  let lastActivityAt = Date.now();
+  let lastActivityThrottle = 0;
+  let wakeAnchorX = -1;
+  let wakeAnchorY = -1;
+
+  const ssHud = document.createElement('div');
+  ssHud.id = 'mavity-screensaver-hud';
+
+  function clearScreensaverTags() {
+    document.querySelectorAll('[data-mavity-ss]').forEach((el) => {
+      el.removeAttribute('data-mavity-ss');
+    });
+  }
+
+  function tagScreensaverElements() {
+    clearScreensaverTags();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const tagged = new Set();
+
+    function mark(el, dir) {
+      if (!el || el === document.body || el === document.documentElement || el.id === 'root') return;
+      // Avoid tagging an ancestor or descendant of an already tagged element
+      for (const prev of tagged) {
+        if (prev === el || prev.contains(el) || el.contains(prev)) return;
+      }
+      el.setAttribute('data-mavity-ss', dir);
+      tagged.add(el);
+    }
+
+    // 1. Left edge: sidebar rail (walk up while still strictly a left column)
+    const sidebar = document.querySelector('[data-testid="conversation-list-sidebar"]');
+    if (sidebar) {
+      let leftTarget = sidebar;
+      let p = sidebar.parentElement;
+      for (let i = 0; i < 3 && p && p.id !== 'root' && p !== document.body; i++) {
+        const r = p.getBoundingClientRect();
+        if (r.left <= 8 && r.width > 120 && r.width <= Math.min(440, vw * 0.42)) {
+          leftTarget = p;
+          p = p.parentElement;
+        } else {
+          break;
+        }
+      }
+      mark(leftTarget, 'left');
+    }
+
+    // 2. Bottom edge: chat composer / input box
+    const inputBox = document.querySelector('[data-testid="agent-input-box"]');
+    if (inputBox) {
+      let bottomTarget = inputBox;
+      let p = inputBox.parentElement;
+      for (let i = 0; i < 3 && p && p.id !== 'root' && p !== document.body; i++) {
+        const r = p.getBoundingClientRect();
+        if (r.bottom >= vh - 96 && r.height > 40 && r.height <= 260 && r.top > vh * 0.55) {
+          bottomTarget = p;
+          p = p.parentElement;
+        } else {
+          break;
+        }
+      }
+      mark(bottomTarget, 'bottom');
+    }
+
+    // 3. Top edge: top header / titlebar strip inside #root
+    const root = document.getElementById('root');
+    if (root) {
+      const candidates = root.querySelectorAll('header, [class*="titlebar"], [class*="header"], [data-testid*="header"], [data-testid*="toolbar"]');
+      for (const el of candidates) {
+        const r = el.getBoundingClientRect();
+        if (r.top <= 6 && r.height >= 24 && r.height <= 68 && r.width >= vw * 0.35) {
+          mark(el, 'top');
+        }
+      }
+      // Fallback: inspect shallow children of #root for a top strip not yet tagged
+      const shallow = root.querySelectorAll(':scope > div > div, :scope > div > div > div');
+      for (const el of shallow) {
+        const r = el.getBoundingClientRect();
+        if (r.top <= 6 && r.height >= 28 && r.height <= 64 && r.width >= vw * 0.45) {
+          mark(el, 'top');
+        }
+      }
+    }
+
+    // 4. Right edge: any right-side panel / inspector / files drawer
+    const convView = document.querySelector('[data-testid="conversation-view"]');
+    if (convView && convView.parentElement) {
+      const siblings = Array.from(convView.parentElement.children);
+      for (const sib of siblings) {
+        if (sib === convView) continue;
+        const r = sib.getBoundingClientRect();
+        if (r.width >= 140 && r.width <= vw * 0.55 && r.height >= vh * 0.45) {
+          if (r.right >= vw - 16 && r.left >= vw * 0.45) {
+            mark(sib, 'right');
+          } else if (r.left <= 12 && r.right <= vw * 0.45) {
+            mark(sib, 'left');
+          }
+        }
+      }
+    }
+    // Also check any right-anchored aside / panel inside #root
+    if (root) {
+      for (const el of root.querySelectorAll('aside, [data-testid*="panel"], [data-testid*="sidebar"]')) {
+        const r = el.getBoundingClientRect();
+        if (r.width >= 140 && r.width <= vw * 0.5 && r.height >= vh * 0.45 && r.right >= vw - 16 && r.left >= vw * 0.48) {
+          mark(el, 'right');
+        }
+      }
+    }
+
+    // 5. Center chat viewport (fade out cleanly)
+    const viewport = document.querySelector('[data-testid="autoscroll-viewport"]');
+    if (viewport) {
+      mark(viewport, 'center');
+    }
+    if (convView) {
+      for (const child of Array.from(convView.children)) {
+        const r = child.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        if (r.top <= 6 && r.height <= 68) {
+          mark(child, 'top');
+        } else if (r.bottom >= vh - 96 && r.height <= 260 && r.top > vh * 0.55) {
+          mark(child, 'bottom');
+        } else {
+          mark(child, 'center');
+        }
+      }
+    }
+  }
+
+  function updateScreensaverHud() {
+    if (!screensaverActive || st.screensaverClock === false) {
+      ssHud.classList.remove('mavity-ss-hud-visible');
+      return;
+    }
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const isZh = ctx.locale === 'zh';
+    const weekdaysZh = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const weekdaysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dateStr = isZh
+      ? (now.getMonth() + 1) + '月' + now.getDate() + '日 · ' + weekdaysZh[now.getDay()]
+      : monthsEn[now.getMonth()] + ' ' + now.getDate() + ' · ' + weekdaysEn[now.getDay()];
+
+    let activeCount = 0;
+    try {
+      const host = ctx.getHostState && ctx.getHostState();
+      const activeIdx = host && host.trajectorySummaries && host.trajectorySummaries.indexes && host.trajectorySummaries.indexes.active;
+      if (activeIdx) {
+        activeCount = Array.isArray(activeIdx) ? activeIdx.length : Object.keys(activeIdx).length;
+      }
+    } catch (_) {}
+
+    const statusHtml = activeCount > 0
+      ? '<div class="mavity-ss-status"><span class="mavity-ss-dot"></span><span>' + activeCount + ' ' + t('ssTasksRunning') + '</span></div>'
+      : '';
+
+    ssHud.innerHTML =
+      '<div class="mavity-ss-time">' + hh + ':' + mm + '</div>' +
+      '<div class="mavity-ss-date">' + dateStr + '</div>' +
+      statusHtml +
+      '<div class="mavity-ss-hint">' + t('ssWakeHint') + '</div>';
+    ssHud.classList.add('mavity-ss-hud-visible');
+  }
+
+  function enterScreensaver(opts) {
+    if (screensaverActive) return false;
+    if (!resolveWallpaperInfo().active) return false;
+    clearTimeout(screensaverCleanupTimer);
+    if (panelOpen) setPanelOpen(false);
+
+    tagScreensaverElements();
+    // Force layout flush so the 4-way glide-out transition animates smoothly from 0 -> off-edge
+    void document.documentElement.offsetHeight;
+
+    screensaverActive = true;
+    screensaverArmedAt = Date.now() + (opts && opts.preview ? 520 : 180);
+    wakeAnchorX = -1;
+    wakeAnchorY = -1;
+    document.documentElement.setAttribute('data-mavity-screensaver', 'true');
+
+    updateScreensaverHud();
+    clearInterval(screensaverClockTimer);
+    screensaverClockTimer = setInterval(updateScreensaverHud, 1000);
+    return true;
+  }
+
+  function exitScreensaver() {
+    if (!screensaverActive) return false;
+    screensaverActive = false;
+    lastActivityAt = Date.now();
+    clearInterval(screensaverClockTimer);
+    screensaverClockTimer = null;
+    ssHud.classList.remove('mavity-ss-hud-visible');
+    document.documentElement.removeAttribute('data-mavity-screensaver');
+
+    clearTimeout(screensaverCleanupTimer);
+    screensaverCleanupTimer = setTimeout(() => {
+      if (!screensaverActive) clearScreensaverTags();
+    }, 680);
+    return true;
+  }
+
+  function onUserActivity(ev) {
+    const now = Date.now();
+    if (screensaverActive) {
+      if (now < screensaverArmedAt) return;
+      if (ev.type === 'mousemove') {
+        if (wakeAnchorX < 0) {
+          wakeAnchorX = ev.clientX;
+          wakeAnchorY = ev.clientY;
+          return;
+        }
+        const dx = ev.clientX - wakeAnchorX;
+        const dy = ev.clientY - wakeAnchorY;
+        if (dx * dx + dy * dy < 64) return; // Ignore tiny 8px desk vibration
+      }
+      exitScreensaver();
+      return;
+    }
+    if (now - lastActivityThrottle > 1000) {
+      lastActivityThrottle = now;
+      lastActivityAt = now;
+    }
+  }
+
+  const activityEvents = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'];
+  for (const evt of activityEvents) {
+    window.addEventListener(evt, onUserActivity, { passive: true, capture: true });
+  }
+
+  const screensaverIdleTimer = setInterval(() => {
+    if (screensaverActive || document.hidden) return;
+    const idleMin = Number(st.screensaverIdleMin) || 0;
+    if (idleMin <= 0) return;
+    if (!resolveWallpaperInfo().active) return;
+    if (Date.now() - lastActivityAt >= idleMin * 60000) {
+      enterScreensaver();
+    }
+  }, 5000);
 
   function onDocumentClick(ev) {
     if (!panelOpen) return;
@@ -1001,6 +1289,7 @@ function mount(ctx) {
   document.body.appendChild(panel);
   document.body.appendChild(fileInput);
   document.body.appendChild(imgActionBtn);
+  document.body.appendChild(ssHud);
 
   applyThemeAndWallpaper();
 
@@ -1025,6 +1314,8 @@ function mount(ctx) {
   window.__MAVITY_THEME__ = {
     open: () => setPanelOpen(true),
     close: () => setPanelOpen(false),
+    enterScreensaver: () => enterScreensaver({ preview: true }),
+    exitScreensaver: () => exitScreensaver(),
     listThemes: () => THEMES.map((t) => ({ id: t.id, name: t.name, mode: t.mode })),
     listWallpapers: () => WALLPAPERS.map((w) => ({ id: w.id, name: w.name })),
     setTheme(themeId) {
@@ -1077,23 +1368,33 @@ function mount(ctx) {
   instance = {
     cleanup() {
       clearTimeout(hideActionTimer);
+      clearTimeout(screensaverCleanupTimer);
+      clearInterval(screensaverClockTimer);
+      clearInterval(screensaverIdleTimer);
       if (holeRaf) cancelAnimationFrame(holeRaf);
       if (holeResizeObserver) holeResizeObserver.disconnect();
       holeMutationObserver.disconnect();
       window.removeEventListener('resize', scheduleBrowserHoleSync);
+      for (const evt of activityEvents) {
+        window.removeEventListener(evt, onUserActivity, { capture: true });
+      }
       document.removeEventListener('click', onDocumentClick);
       document.removeEventListener('mouseover', onPointerOver, true);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      exitScreensaver();
+      clearScreensaverTags();
       wpVideo.pause();
       fab.remove();
       panel.remove();
       fileInput.remove();
       imgActionBtn.remove();
+      ssHud.remove();
       wpLayer.remove();
       setDynamicCss('');
       document.documentElement.removeAttribute('data-mavity-theme-active');
       document.documentElement.removeAttribute('data-mavity-theme-mode');
       document.documentElement.removeAttribute('data-mavity-wallpaper-active');
+      document.documentElement.removeAttribute('data-mavity-screensaver');
       delete window.__MAVITY_THEME__;
     }
   };
