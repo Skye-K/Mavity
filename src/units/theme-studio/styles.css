@@ -60,7 +60,7 @@
   background: var(--mavity-wp-scrim, rgba(0, 0, 0, 0.16));
   backdrop-filter: blur(var(--mavity-wp-scrim-blur, 0px)) saturate(1.18);
   -webkit-backdrop-filter: blur(var(--mavity-wp-scrim-blur, 0px)) saturate(1.18);
-  transition: background 0.35s ease, backdrop-filter 0.45s ease, -webkit-backdrop-filter 0.45s ease;
+  transition: background 1.2s ease, backdrop-filter 1.2s ease, -webkit-backdrop-filter 1.2s ease;
 }
 
 html[data-mavity-wallpaper-active="true"] body {
@@ -82,7 +82,7 @@ html[data-mavity-wallpaper-active="true"] [data-testid="conversation-list-sideba
 
 html[data-mavity-wallpaper-active="true"] [data-testid="conversation-view"] {
   background: transparent !important;
-  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 1.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html[data-mavity-wallpaper-active="true"] [data-testid="agent-input-box"],
@@ -135,8 +135,8 @@ html[data-mavity-theme-mode="dark"] [data-testid="planner-response-text"] a {
  * ============================================================================ */
 [data-mavity-ss] {
   transition:
-    transform 0.62s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transform 1.25s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1) !important;
   will-change: transform, opacity;
 }
 
@@ -165,7 +165,7 @@ html[data-mavity-screensaver="true"] [data-mavity-ss="bottom"] {
 }
 
 [data-mavity-ss="center"] {
-  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: opacity 1.35s cubic-bezier(0.22, 1, 0.36, 1) !important;
   will-change: opacity;
 }
 
@@ -185,7 +185,7 @@ html[data-mavity-screensaver="true"] #mavity-island-dock {
 }
 
 #mavity-bottom-dock {
-  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+  transition: transform 1.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 1.05s ease;
 }
 
 html[data-mavity-screensaver="true"] #mavity-bottom-dock,
@@ -195,7 +195,11 @@ html[data-mavity-screensaver="true"] .mavity-panel-open {
   transform: translate3d(0, 140%, 0) !important;
   opacity: 0 !important;
   pointer-events: none !important;
-  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease !important;
+  transition: transform 1.15s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.95s ease !important;
+}
+
+#mavity-outline-fab {
+  transition: transform 1.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 1.05s ease, border-color 0.16s ease;
 }
 
 html[data-mavity-screensaver="true"] #mavity-outline-fab,
@@ -203,7 +207,7 @@ html[data-mavity-screensaver="true"] #mavity-outline-panel {
   transform: translate3d(130%, 0, 0) !important;
   opacity: 0 !important;
   pointer-events: none !important;
-  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease !important;
+  transition: transform 1.15s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.95s ease !important;
 }
 
 /* Clear frosted veil & scrim during screensaver so the pure HD wallpaper shines */
