@@ -82,7 +82,6 @@ html[data-mavity-wallpaper-active="true"] [data-testid="conversation-list-sideba
 
 html[data-mavity-wallpaper-active="true"] [data-testid="conversation-view"] {
   background: transparent !important;
-  transition: opacity 1.8s cubic-bezier(0.37, 0, 0.63, 1) 0.12s;
 }
 
 html[data-mavity-wallpaper-active="true"] [data-testid="agent-input-box"],
@@ -173,14 +172,11 @@ html[data-mavity-screensaver="true"] [data-mavity-ss="bottom"] {
 }
 
 [data-mavity-ss="center"] {
-  transition: opacity 1.8s cubic-bezier(0.37, 0, 0.63, 1) 0.12s !important;
+  transition: opacity 1.65s cubic-bezier(0.38, 0.04, 0.22, 1) !important;
   will-change: opacity;
 }
 
-html[data-mavity-screensaver="true"] [data-mavity-ss="center"],
-html[data-mavity-screensaver="true"] [data-testid="conversation-view"],
-html[data-mavity-screensaver="true"] [data-testid="autoscroll-viewport"],
-html[data-mavity-screensaver="true"] main {
+html[data-mavity-screensaver="true"] [data-mavity-ss="center"] {
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1) !important;
