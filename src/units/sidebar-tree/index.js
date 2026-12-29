@@ -787,8 +787,8 @@ function mount(ctx) {
             if (projName) {
               if (rowEl.getAttribute('data-mavity-proj') !== projName) {
                 rowEl.setAttribute('data-mavity-proj', projName);
-                rowEl.title = projName;
               }
+              if (rowEl.hasAttribute('title')) rowEl.removeAttribute('title');
             } else {
               rowEl.removeAttribute('data-mavity-proj');
             }
@@ -1004,7 +1004,75 @@ function mount(ctx) {
     }, cfg.debounceMs);
   }
 
+  // Custom theme-adaptive hover tooltip for Pinned project pills
+  const projTooltip = document.createElement('div');
+  projTooltip.id = 'mavity-proj-tooltip';
+  document.body.appendChild(projTooltip);
+
+  let tooltipTimer = null;
+  let hoveredPinnedRow = null;
+
+  function hideProjTooltip() {
+    clearTimeout(tooltipTimer);
+    hoveredPinnedRow = null;
+    projTooltip.classList.remove('mavity-show');
+  }
+
+  function showProjTooltip(rowEl, projName) {
+    const rect = rowEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const isZh = ctx.locale === 'zh';
+    projTooltip.innerHTML =
+      '<span class="mavity-pt-icon">' + ctx.icon('folder', { size: 13 }) + '</span>' +
+      '<div class="mavity-pt-body">' +
+        '<span class="mavity-pt-label">' + (isZh ? '所属项目' : 'Project') + '</span>' +
+        '<span class="mavity-pt-name"></span>' +
+      '</div>';
+    const nameEl = projTooltip.querySelector('.mavity-pt-name');
+    if (nameEl) nameEl.textContent = projName;
+
+    const left = Math.min(window.innerWidth - 336, Math.round(rect.right + 10));
+    const top = Math.max(12, Math.min(window.innerHeight - 64, Math.round(rect.top + rect.height / 2 - 22)));
+    projTooltip.style.left = left + 'px';
+    projTooltip.style.top = top + 'px';
+    projTooltip.classList.add('mavity-show');
+  }
+
+  function onSidebarPointerOver(ev) {
+    const target = ev.target;
+    const row = target && target.closest ? target.closest('[data-testid="conversation-row-sidebar"][data-pinned="true"][data-mavity-proj]') : null;
+    if (!row) {
+      if (hoveredPinnedRow) hideProjTooltip();
+      return;
+    }
+    if (row === hoveredPinnedRow) return;
+    hoveredPinnedRow = row;
+    clearTimeout(tooltipTimer);
+    const projName = row.getAttribute('data-mavity-proj') || '';
+    if (!projName) {
+      hideProjTooltip();
+      return;
+    }
+    tooltipTimer = setTimeout(() => {
+      if (hoveredPinnedRow === row && document.contains(row)) {
+        showProjTooltip(row, projName);
+      }
+    }, 180);
+  }
+
+  function onSidebarPointerOut(ev) {
+    if (!hoveredPinnedRow) return;
+    const related = ev.relatedTarget;
+    if (related && hoveredPinnedRow.contains(related)) return;
+    hideProjTooltip();
+  }
+
+  document.addEventListener('mouseover', onSidebarPointerOver, true);
+  document.addEventListener('mouseout', onSidebarPointerOut, true);
+  document.addEventListener('scroll', hideProjTooltip, true);
+
   function onScroll() {
+    hideProjTooltip();
     if (applying || scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = null;
@@ -1097,8 +1165,13 @@ function mount(ctx) {
   state = {
     cleanup() {
       clearTimeout(debounceTimer);
+      clearTimeout(tooltipTimer);
       clearInterval(attachCheckTimer);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      document.removeEventListener('mouseover', onSidebarPointerOver, true);
+      document.removeEventListener('mouseout', onSidebarPointerOut, true);
+      document.removeEventListener('scroll', hideProjTooltip, true);
+      projTooltip.remove();
       if (observer) {
         observer.disconnect();
         observer = null;

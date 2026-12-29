@@ -218,3 +218,67 @@
 [data-testid="conversation-row-sidebar"][data-pinned="true"][data-mavity-proj]:hover::after {
   opacity: 0.35;
 }
+
+/* Custom Theme-Adaptive Project Tooltip (replaces ugly native browser title box) */
+#mavity-proj-tooltip {
+  position: fixed;
+  z-index: 2147483646;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--mavity-surface-solid, var(--card, #ffffff));
+  color: var(--foreground, #0a0a0c);
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 26%, var(--border, rgba(10, 10, 12, 0.1)));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(16px);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.15s ease, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  visibility: hidden;
+}
+
+#mavity-proj-tooltip.mavity-show {
+  opacity: 1;
+  transform: translateX(0);
+  visibility: visible;
+}
+
+#mavity-proj-tooltip .mavity-pt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  color: var(--primary, #2f75c3);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 12%, transparent);
+}
+
+#mavity-proj-tooltip .mavity-pt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#mavity-proj-tooltip .mavity-pt-label {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted-foreground, #71717a);
+  line-height: 1.2;
+}
+
+#mavity-proj-tooltip .mavity-pt-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground, #0a0a0c);
+  word-break: break-word;
+}
