@@ -486,6 +486,8 @@ $script:targetRadius = 17.0
 $script:animBusyUntil = 0
 $script:lastThemeSig = ''
 $script:pollInFlight = $false
+$script:cachedExpandH = 0.0
+$script:collapsedTargetWidth = 292.0
 
 function Anchor-PrimaryMonitor {
   try {
@@ -586,29 +588,47 @@ $outsideClickTimer.Add_Tick({
   $rDown = ([MavityWin32]::GetAsyncKeyState(0x02) -band 0x8000) -ne 0
   if (($lDown -or $rDown) -and (-not $mainPill.IsMouseOver) -and (-not $satBubble.IsMouseOver)) {
     Set-ExpandedState $false
-    Update-IslandUI
   }
 })
+
+function Start-ExpandAnimations {
+  param([double]$ExactH)
+  Mark-AnimBusy 660
+  Trigger-TactilePop
+  $script:targetRadius = 26.0
+  $radiusTimer.Start()
+  $outsideClickTimer.Start()
+  Set-SatelliteVisible $false
+  Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 42 420 'Cubic'
+  Animate-PillWidth 372
+  Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $ExactH 580 'Back' 0.28
+  Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 1.0 340 'Cubic'
+  Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 520 'Back' 0.24
+}
 
 function Set-ExpandedState {
   param([bool]$Expand)
   $script:isExpanded = $Expand
-  Mark-AnimBusy 660
-  Trigger-TactilePop
   if ($Expand) {
-    # Ensure cards are populated BEFORE measuring exact height so 100% of the spring curve is visible!
-    Update-ExpandedCards
-    $expandBody.Measure((New-Object System.Windows.Size(370, 1000)))
-    $exactH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
-    $script:targetRadius = 26.0
-    $radiusTimer.Start()
-    $outsideClickTimer.Start()
-    Animate-Double $topBar ([System.Windows.FrameworkElement]::HeightProperty) 42 420 'Cubic'
-    Animate-PillWidth 372
-    Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $exactH 580 'Back' 0.28
-    Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 1.0 340 'Cubic'
-    Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) 0.0 520 'Back' 0.24
+    $rebuilt = Update-ExpandedCards
+    if ($rebuilt -or $script:cachedExpandH -lt 40.0) {
+      $expandBody.Measure((New-Object System.Windows.Size(370, 1000)))
+      $script:cachedExpandH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
+    }
+    $targetH = $script:cachedExpandH
+    if ($rebuilt) {
+      # Defer animation start by 1 render frame after layout so WPF clock starts at t=0 with zero jump
+      Mark-AnimBusy 700
+      [void]$window.Dispatcher.BeginInvoke(
+        [System.Windows.Threading.DispatcherPriority]::Loaded,
+        [Action]{ if ($script:isExpanded) { Start-ExpandAnimations $targetH } }.GetNewClosure()
+      )
+    } else {
+      Start-ExpandAnimations $targetH
+    }
   } else {
+    Mark-AnimBusy 460
+    Trigger-TactilePop
     $outsideClickTimer.Stop()
     $script:targetRadius = 17.0
     $radiusTimer.Start()
@@ -616,6 +636,9 @@ function Set-ExpandedState {
     Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) 0.0 400 'Cubic'
     Animate-Double $expandBody ([System.Windows.UIElement]::OpacityProperty) 0.0 200 'Cubic'
     Animate-Double $expandSlide ([System.Windows.Media.TranslateTransform]::YProperty) -10.0 300 'Cubic'
+    if ($script:collapsedTargetWidth -gt 40.0) {
+      Animate-PillWidth $script:collapsedTargetWidth
+    }
   }
 }
 
@@ -696,9 +719,9 @@ function Set-IslandVisible {
 function New-TaskCard {
   param($Task, [bool]$IsZh, $CardBg, $CardHoverBg, $CardBorder, $CardHoverBorder, $FgBrush, $MutedBrush, $AccentCol, [string]$MetaText)
 
-  $accentBrush = New-Object System.Windows.Media.SolidColorBrush $AccentCol
-  $iconBgBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(36, $AccentCol.R, $AccentCol.G, $AccentCol.B))
-  $trackBgBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(34, $AccentCol.R, $AccentCol.G, $AccentCol.B))
+  $accentBrush = New-Object System.Windows.Media.SolidColorBrush $AccentCol; $accentBrush.Freeze()
+  $iconBgBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(36, $AccentCol.R, $AccentCol.G, $AccentCol.B)); $iconBgBrush.Freeze()
+  $trackBgBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(34, $AccentCol.R, $AccentCol.G, $AccentCol.B)); $trackBgBrush.Freeze()
 
   $card = New-Object System.Windows.Controls.Border
   $card.CornerRadius = New-Object System.Windows.CornerRadius(14)
@@ -769,7 +792,9 @@ function New-TaskCard {
     } else {
       'M8,2.25 A5.75,5.75 0 1,1 7.99,2.25 M8,5.25 L8,8.5 M8,10.7 L8,11.1'
     }
-    $p.Data = [System.Windows.Media.Geometry]::Parse($dStr)
+    $geom = [System.Windows.Media.Geometry]::Parse($dStr)
+    if ($geom.CanFreeze) { $geom.Freeze() }
+    $p.Data = $geom
     $iconWrap.Child = $p
   }
   [void]$row.Children.Add($iconWrap)
@@ -831,6 +856,7 @@ function New-TaskCard {
     [void]$grad.GradientStops.Add((New-Object System.Windows.Media.GradientStop($AccentCol, 0.25)))
     [void]$grad.GradientStops.Add((New-Object System.Windows.Media.GradientStop($AccentCol, 0.75)))
     [void]$grad.GradientStops.Add((New-Object System.Windows.Media.GradientStop($transCol, 1.0)))
+    $grad.Freeze()
     $beam.Background = $grad
 
     $tt = New-Object System.Windows.Media.TranslateTransform(-145, 0)
@@ -877,8 +903,8 @@ $topBar.Add_MouseLeftButtonDown({
     }
     Focus-AntigravityWindow
   } else {
+    # Do NOT call Update-IslandUI synchronously here (avoids Win32 polling & double card checks on frame 0)
     Set-ExpandedState (-not $script:isExpanded)
-    Update-IslandUI
   }
 })
 
@@ -890,7 +916,7 @@ $satBubble.Add_MouseLeftButtonUp({
 
 function Update-ExpandedCards {
   $st = $script:lastState
-  if (-not $st) { return }
+  if (-not $st) { return $false }
   $tasks = @()
   if ($st.tasks) { $tasks = @($st.tasks) }
   $waiting = @($tasks | Where-Object { $_.status -eq 'waiting' })
@@ -903,8 +929,8 @@ function Update-ExpandedCards {
   $fgCol  = ConvertTo-WpfColor ($st.theme.fg) '#1D2822'
   $priCol = ConvertTo-WpfColor ($st.theme.primary) '#3D7A5A'
   $mutedCol = ConvertTo-WpfColor ($st.theme.muted) '#617469'
-  $fgBrush    = New-Object System.Windows.Media.SolidColorBrush $fgCol
-  $mutedBrush = New-Object System.Windows.Media.SolidColorBrush $mutedCol
+  $fgBrush    = New-Object System.Windows.Media.SolidColorBrush $fgCol; $fgBrush.Freeze()
+  $mutedBrush = New-Object System.Windows.Media.SolidColorBrush $mutedCol; $mutedBrush.Freeze()
 
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
   $isZh = ($st.locale -eq 'zh')
@@ -916,8 +942,9 @@ function Update-ExpandedCards {
   $runWord = if ($isZh) { $zhRunLbl } else { 'Running' }
   $dotSep  = ' ' + [char]0x00B7 + ' '
 
-  $sig = ($ordered | ForEach-Object { ([string]$_.id) + ':' + ([string]$_.status) }) -join '|'
-  if ($ordered.Count -eq 0) { $sig = '__empty__' }
+  $taskSig = ($ordered | ForEach-Object { ([string]$_.id) + ':' + ([string]$_.status) }) -join '|'
+  if ($ordered.Count -eq 0) { $taskSig = '__empty__' }
+  $sig = $taskSig + '@' + $baseBg.ToString() + '@' + $priCol.ToString()
   if ($sig -ne $script:lastCardSig) {
     $script:lastCardSig = $sig
     $script:cardTitleMap = @{}
@@ -933,10 +960,14 @@ function Update-ExpandedCards {
       $emptyBlk.Margin = New-Object System.Windows.Thickness(0, 10, 0, 10)
       [void]$cardList.Children.Add($emptyBlk)
     } else {
-      $cardBgBrush = New-Object System.Windows.Media.SolidColorBrush (Blend-Color $baseBg ([System.Windows.Media.Colors]::White) 0.42 232)
-      $cardHoverBgBrush = New-Object System.Windows.Media.SolidColorBrush (Blend-Color $baseBg $priCol 0.12 245)
-      $cardBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(55, $priCol.R, $priCol.G, $priCol.B))
-      $cardHoverBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(120, $priCol.R, $priCol.G, $priCol.B))
+      $bgLuma = (0.299 * $baseBg.R) + (0.587 * $baseBg.G) + (0.114 * $baseBg.B)
+      $isDarkBg = ($bgLuma -lt 115)
+      $cardBgCol = if ($isDarkBg) { Blend-Color $baseBg ([System.Windows.Media.Colors]::White) 0.08 228 } else { Blend-Color $baseBg ([System.Windows.Media.Colors]::White) 0.42 232 }
+      $cardHoverCol = if ($isDarkBg) { Blend-Color $baseBg $priCol 0.18 240 } else { Blend-Color $baseBg $priCol 0.12 245 }
+      $cardBgBrush = New-Object System.Windows.Media.SolidColorBrush $cardBgCol; $cardBgBrush.Freeze()
+      $cardHoverBgBrush = New-Object System.Windows.Media.SolidColorBrush $cardHoverCol; $cardHoverBgBrush.Freeze()
+      $cardBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(55, $priCol.R, $priCol.G, $priCol.B)); $cardBorderBrush.Freeze()
+      $cardHoverBorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(120, $priCol.R, $priCol.G, $priCol.B)); $cardHoverBorderBrush.Freeze()
       foreach ($item in $ordered) {
         $cAccent = $priCol
         $meta = ''
@@ -957,11 +988,12 @@ function Update-ExpandedCards {
         [void]$cardList.Children.Add($c)
       }
     }
+    $expandBody.Measure((New-Object System.Windows.Size(370, 1000)))
+    $script:cachedExpandH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
     if ($script:isExpanded) {
-      $expandBody.Measure((New-Object System.Windows.Size(370, 1000)))
-      $exactH = [Math]::Max(56.0, [Math]::Min(260.0, [Math]::Ceiling($expandBody.DesiredSize.Height)))
-      Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $exactH 420 'Back' 0.20
+      Animate-Double $expandClip ([System.Windows.FrameworkElement]::HeightProperty) $script:cachedExpandH 420 'Back' 0.20
     }
+    return $true
   } else {
     foreach ($item in $ordered) {
       $tid = [string]$item.id
@@ -974,6 +1006,7 @@ function Update-ExpandedCards {
         $script:cardMetaMap[$tid].Text = $meta
       }
     }
+    return $false
   }
 }
 
@@ -1118,6 +1151,7 @@ function Update-IslandUI {
     $titleText.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $opT)
   }
 
+  $script:collapsedTargetWidth = $desiredWidth
   if ($script:isExpanded) {
     $desiredWidth = 372.0
   }
@@ -1160,10 +1194,9 @@ function Update-IslandUI {
     Set-SatelliteVisible $false
   }
 
-  # Keep cards synced (in-place title & timer updates so progress bar never resets)
-  if ($script:isExpanded) {
-    Update-ExpandedCards
-  }
+  # Pre-warm & keep cards synced even while collapsed (at Background priority)
+  # so clicking after a long idle period NEVER builds WPF controls on the click frame!
+  [void](Update-ExpandedCards)
 
   Set-IslandVisible $true $instantRelay
 }
