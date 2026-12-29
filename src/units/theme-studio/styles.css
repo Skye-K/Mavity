@@ -23,7 +23,7 @@
   background-repeat: no-repeat;
   filter: blur(var(--mavity-wp-blur, 0px));
   transform: scale(1.03);
-  transition: background-image 0.25s ease, background-position 0.2s ease, filter 0.15s ease;
+  transition: background-image 0.25s ease, background-position 0.2s ease, filter 1.2s ease, transform 1.5s cubic-bezier(0.38, 0.04, 0.22, 1);
 }
 
 #mavity-wallpaper-layer .mavity-wp-media.mavity-wp-live {
@@ -48,6 +48,7 @@
   transform: scale(1.03);
   display: none;
   pointer-events: none;
+  transition: filter 1.2s ease, transform 1.5s cubic-bezier(0.38, 0.04, 0.22, 1);
 }
 
 #mavity-wallpaper-layer .mavity-wp-video.mavity-wp-video-active {
@@ -227,18 +228,13 @@ html[data-mavity-screensaver="true"] [data-testid="conversation-list-sidebar"] {
 html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-media,
 html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-video {
   filter: blur(0px) !important;
-  animation: mavity-ss-breathe 26s ease-in-out infinite alternate;
+  transform: scale(1.055);
 }
 
 html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-scrim {
   background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.28) 100%) !important;
   backdrop-filter: blur(0px) saturate(1) !important;
   -webkit-backdrop-filter: blur(0px) saturate(1) !important;
-}
-
-@keyframes mavity-ss-breathe {
-  0% { transform: scale(1.01); }
-  100% { transform: scale(1.06); }
 }
 
 /* Crisp dark-theme text & surface contrast even when Antigravity host is in Light mode */
