@@ -1216,10 +1216,33 @@ function mount(ctx) {
     return true;
   }
 
+  function onScreensaverShortcut(ev) {
+    if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && ev.code === 'KeyW') {
+      if (ev.repeat) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
+      if (!resolveWallpaperInfo().active) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (screensaverActive) {
+        if (Date.now() >= screensaverArmedAt) exitScreensaver();
+      } else {
+        enterScreensaver({ preview: true });
+      }
+    }
+  }
+  window.addEventListener('keydown', onScreensaverShortcut, true);
+
   function onUserActivity(ev) {
     const now = Date.now();
     if (screensaverActive) {
       if (now < screensaverArmedAt) return;
+      if (ev.type === 'keydown') {
+        if (ev.repeat || ev.key === 'Alt' || ev.key === 'Shift' || ev.key === 'Control' || ev.key === 'Meta') return;
+        if (ev.altKey && ev.shiftKey && ev.code === 'KeyW') return;
+      }
       if (ev.type === 'mousemove') {
         if (wakeAnchorX < 0) {
           wakeAnchorX = ev.clientX;
@@ -1349,6 +1372,7 @@ function mount(ctx) {
       if (holeResizeObserver) holeResizeObserver.disconnect();
       holeMutationObserver.disconnect();
       window.removeEventListener('resize', scheduleBrowserHoleSync);
+      window.removeEventListener('keydown', onScreensaverShortcut, true);
       for (const evt of activityEvents) {
         window.removeEventListener(evt, onUserActivity, { capture: true });
       }
