@@ -125,24 +125,8 @@ html[data-mavity-theme-mode="dark"] [data-testid="planner-response-text"] a {
 .mavity-tp-ss-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
-}
-
-.mavity-tp-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--secondary-foreground, #3f3f46);
-  cursor: pointer;
-  user-select: none;
-}
-
-.mavity-tp-check input {
-  accent-color: var(--primary, #2f75c3);
-  cursor: pointer;
 }
 
 /* ============================================================================
@@ -234,74 +218,6 @@ html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-scrim {
 @keyframes mavity-ss-breathe {
   0% { transform: scale(1.01); }
   100% { transform: scale(1.06); }
-}
-
-/* Minimal translucent lock-screen clock HUD */
-#mavity-screensaver-hud {
-  position: fixed;
-  left: 44px;
-  bottom: 40px;
-  z-index: 2147483646;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate3d(0, 18px, 0);
-  transition: opacity 0.55s ease 0.18s, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.18s;
-  color: rgba(255, 255, 255, 0.94);
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  user-select: none;
-}
-
-html[data-mavity-screensaver="true"] #mavity-screensaver-hud.mavity-ss-hud-visible {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
-}
-
-.mavity-ss-time {
-  font-size: 64px;
-  font-weight: 200;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.mavity-ss-date {
-  margin-top: 8px;
-  font-size: 15px;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  opacity: 0.88;
-}
-
-.mavity-ss-status {
-  margin-top: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  background: rgba(15, 18, 25, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.mavity-ss-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 8px rgba(74, 222, 128, 0.75);
-}
-
-.mavity-ss-hint {
-  margin-top: 10px;
-  font-size: 11px;
-  opacity: 0.56;
-  letter-spacing: 0.03em;
 }
 
 /* Crisp dark-theme text & surface contrast even when Antigravity host is in Light mode */

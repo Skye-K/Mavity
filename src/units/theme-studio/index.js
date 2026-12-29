@@ -33,7 +33,6 @@ function loadState(storageKey, cfg) {
     customWallpaperType: 'image', // 'image' | 'video'
     wallpaperPosition: 'center', // 'top' | 'center' | 'bottom'
     screensaverIdleMin: 3, // 0 = off, or idle minutes (1 / 3 / 5 / 10)
-    screensaverClock: true,
     glassOpacity: Number.isFinite(cfg.defaultGlassOpacity) ? cfg.defaultGlassOpacity : 0.82,
     blurPx: Number.isFinite(cfg.defaultBlurPx) ? cfg.defaultBlurPx : 0,
     scrimOpacity: Number.isFinite(cfg.defaultScrimOpacity) ? cfg.defaultScrimOpacity : 0.16
@@ -64,7 +63,6 @@ function saveState(storageKey, st, bridgeUrl) {
         customWallpaperType: st.customWallpaperType,
         wallpaperPosition: st.wallpaperPosition || 'center',
         screensaverIdleMin: Number.isFinite(Number(st.screensaverIdleMin)) ? Number(st.screensaverIdleMin) : 3,
-        screensaverClock: st.screensaverClock !== false,
         glassOpacity: st.glassOpacity,
         blurPx: st.blurPx,
         scrimOpacity: st.scrimOpacity
@@ -747,11 +745,7 @@ function mount(ctx) {
           }).join('') +
         '</div>' +
         '<div class="mavity-tp-ss-row">' +
-          '<label class="mavity-tp-check">' +
-            '<input type="checkbox" data-ss-clock="true"' + (st.screensaverClock !== false ? ' checked' : '') + ' />' +
-            '<span>' + t('ssClock') + '</span>' +
-          '</label>' +
-          '<button type="button" class="mavity-tp-btn mavity-tp-btn-primary" data-action="preview-screensaver"' + (resolveWallpaperInfo().active ? '' : ' disabled style="opacity:0.45;cursor:not-allowed" title="' + t('ssNeedWallpaper') + '"') + '>' + t('ssPreview') + '</button>' +
+          '<button type="button" class="mavity-tp-btn mavity-tp-btn-primary" style="flex:1" data-action="preview-screensaver"' + (resolveWallpaperInfo().active ? '' : ' disabled style="flex:1;opacity:0.45;cursor:not-allowed" title="' + t('ssNeedWallpaper') + '"') + '>' + t('ssPreview') + '</button>' +
         '</div>' +
       '</div>' +
       '<div class="mavity-tp-footer">' +
@@ -859,7 +853,6 @@ function mount(ctx) {
         customWallpaperType: 'image',
         wallpaperPosition: 'center',
         screensaverIdleMin: 3,
-        screensaverClock: true,
         glassOpacity: 0.82,
         blurPx: 0,
         scrimOpacity: 0.16
@@ -888,9 +881,6 @@ function mount(ctx) {
 
   panel.addEventListener('change', (ev) => {
     if (ev.target.getAttribute('data-slider')) {
-      saveState(cfg.storageKey, st);
-    } else if (ev.target.getAttribute('data-ss-clock') === 'true') {
-      st.screensaverClock = Boolean(ev.target.checked);
       saveState(cfg.storageKey, st);
     }
   });
@@ -1039,14 +1029,10 @@ function mount(ctx) {
   let screensaverActive = false;
   let screensaverArmedAt = 0;
   let screensaverCleanupTimer = null;
-  let screensaverClockTimer = null;
   let lastActivityAt = Date.now();
   let lastActivityThrottle = 0;
   let wakeAnchorX = -1;
   let wakeAnchorY = -1;
-
-  const ssHud = document.createElement('div');
-  ssHud.id = 'mavity-screensaver-hud';
 
   function clearScreensaverTags() {
     document.querySelectorAll('[data-mavity-ss]').forEach((el) => {
@@ -1170,43 +1156,6 @@ function mount(ctx) {
     }
   }
 
-  function updateScreensaverHud() {
-    if (!screensaverActive || st.screensaverClock === false) {
-      ssHud.classList.remove('mavity-ss-hud-visible');
-      return;
-    }
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    const isZh = ctx.locale === 'zh';
-    const weekdaysZh = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-    const weekdaysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const dateStr = isZh
-      ? (now.getMonth() + 1) + '月' + now.getDate() + '日 · ' + weekdaysZh[now.getDay()]
-      : monthsEn[now.getMonth()] + ' ' + now.getDate() + ' · ' + weekdaysEn[now.getDay()];
-
-    let activeCount = 0;
-    try {
-      const host = ctx.getHostState && ctx.getHostState();
-      const activeIdx = host && host.trajectorySummaries && host.trajectorySummaries.indexes && host.trajectorySummaries.indexes.active;
-      if (activeIdx) {
-        activeCount = Array.isArray(activeIdx) ? activeIdx.length : Object.keys(activeIdx).length;
-      }
-    } catch (_) {}
-
-    const statusHtml = activeCount > 0
-      ? '<div class="mavity-ss-status"><span class="mavity-ss-dot"></span><span>' + activeCount + ' ' + t('ssTasksRunning') + '</span></div>'
-      : '';
-
-    ssHud.innerHTML =
-      '<div class="mavity-ss-time">' + hh + ':' + mm + '</div>' +
-      '<div class="mavity-ss-date">' + dateStr + '</div>' +
-      statusHtml +
-      '<div class="mavity-ss-hint">' + t('ssWakeHint') + '</div>';
-    ssHud.classList.add('mavity-ss-hud-visible');
-  }
-
   function enterScreensaver(opts) {
     if (screensaverActive) return false;
     if (!resolveWallpaperInfo().active) return false;
@@ -1222,10 +1171,6 @@ function mount(ctx) {
     wakeAnchorX = -1;
     wakeAnchorY = -1;
     document.documentElement.setAttribute('data-mavity-screensaver', 'true');
-
-    updateScreensaverHud();
-    clearInterval(screensaverClockTimer);
-    screensaverClockTimer = setInterval(updateScreensaverHud, 1000);
     return true;
   }
 
@@ -1233,9 +1178,6 @@ function mount(ctx) {
     if (!screensaverActive) return false;
     screensaverActive = false;
     lastActivityAt = Date.now();
-    clearInterval(screensaverClockTimer);
-    screensaverClockTimer = null;
-    ssHud.classList.remove('mavity-ss-hud-visible');
     document.documentElement.removeAttribute('data-mavity-screensaver');
 
     clearTimeout(screensaverCleanupTimer);
@@ -1294,7 +1236,6 @@ function mount(ctx) {
   document.body.appendChild(panel);
   document.body.appendChild(fileInput);
   document.body.appendChild(imgActionBtn);
-  document.body.appendChild(ssHud);
 
   applyThemeAndWallpaper();
 
@@ -1374,7 +1315,6 @@ function mount(ctx) {
     cleanup() {
       clearTimeout(hideActionTimer);
       clearTimeout(screensaverCleanupTimer);
-      clearInterval(screensaverClockTimer);
       clearInterval(screensaverIdleTimer);
       if (holeRaf) cancelAnimationFrame(holeRaf);
       if (holeResizeObserver) holeResizeObserver.disconnect();
@@ -1393,7 +1333,6 @@ function mount(ctx) {
       panel.remove();
       fileInput.remove();
       imgActionBtn.remove();
-      ssHud.remove();
       wpLayer.remove();
       setDynamicCss('');
       document.documentElement.removeAttribute('data-mavity-theme-active');
