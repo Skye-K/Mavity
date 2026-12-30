@@ -32,6 +32,8 @@ function loadState(storageKey, cfg) {
     customWallpaper: cfg.defaultCustomWallpaper || '',
     customWallpaperType: 'image', // 'image' | 'video'
     wallpaperPosition: 'center', // 'top' | 'center' | 'bottom'
+    wallpaperSetAt: 0,
+    wallpaperSavedKey: '',
     screensaverIdleMin: 3, // 0 = off, or idle minutes (1 / 3 / 5 / 10)
     glassOpacity: Number.isFinite(cfg.defaultGlassOpacity) ? cfg.defaultGlassOpacity : 0.82,
     blurPx: Number.isFinite(cfg.defaultBlurPx) ? cfg.defaultBlurPx : 0,
@@ -62,6 +64,8 @@ function saveState(storageKey, st, bridgeUrl) {
         customWallpaper: typeof st.customWallpaper === 'string' && !st.customWallpaper.startsWith('data:') ? st.customWallpaper : '',
         customWallpaperType: st.customWallpaperType,
         wallpaperPosition: st.wallpaperPosition || 'center',
+        wallpaperSetAt: Number(st.wallpaperSetAt) || 0,
+        wallpaperSavedKey: String(st.wallpaperSavedKey || ''),
         screensaverIdleMin: Number.isFinite(Number(st.screensaverIdleMin)) ? Number(st.screensaverIdleMin) : 3,
         glassOpacity: st.glassOpacity,
         blurPx: st.blurPx,
@@ -568,14 +572,102 @@ function mount(ctx) {
     imgActionBtn.style.top = Math.round(top) + 'px';
   }
 
+  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+  let savedWallpapers = [];
+  let autoSaveInFlight = false;
+
+  // If user already has a custom wallpaper set from before this update, start its 24h clock now
+  if (st.wallpaperId === 'custom' && st.customWallpaper && !st.wallpaperSetAt) {
+    st.wallpaperSetAt = Date.now();
+    saveState(cfg.storageKey, st, cfg.bridgeUrl);
+  }
+
+  function fetchSavedWallpapers() {
+    if (!cfg.bridgeUrl) return Promise.resolve([]);
+    return fetch(cfg.bridgeUrl + '/api/wallpaper/saved')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.ok && Array.isArray(data.items)) {
+          savedWallpapers = data.items;
+          if (panelOpen) renderPanel();
+        }
+        return savedWallpapers;
+      })
+      .catch(() => savedWallpapers);
+  }
+
+  function saveWallpaperToVault(src, mediaType, position, usedMs) {
+    if (!cfg.bridgeUrl || !src) return Promise.resolve(false);
+    const key = getWpLumaKey(src);
+    if (autoSaveInFlight) return Promise.resolve(false);
+    autoSaveInFlight = true;
+    return fetch(cfg.bridgeUrl + '/api/wallpaper/saved', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        src,
+        mediaType: mediaType === 'video' ? 'video' : 'image',
+        position: position || 'center',
+        usedMs: Number(usedMs) || ONE_DAY_MS
+      })
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        autoSaveInFlight = false;
+        if (data && data.ok) {
+          if (Array.isArray(data.items)) savedWallpapers = data.items;
+          if (getWpLumaKey(st.customWallpaper) === key) {
+            st.wallpaperSavedKey = key;
+            saveState(cfg.storageKey, st, cfg.bridgeUrl);
+          }
+          if (panelOpen) renderPanel();
+          return true;
+        }
+        return false;
+      })
+      .catch(() => {
+        autoSaveInFlight = false;
+        return false;
+      });
+  }
+
+  function maybeAutoSaveWallpaper(forceCheck) {
+    if (!cfg.bridgeUrl) return;
+    if (st.wallpaperId !== 'custom' || !st.customWallpaper) return;
+    if (/\/api\/wallpaper\/saved\//i.test(st.customWallpaper)) return;
+    const setAt = Number(st.wallpaperSetAt) || 0;
+    if (!setAt) return;
+    const elapsed = Date.now() - setAt;
+    if (elapsed < ONE_DAY_MS) return;
+    const curKey = getWpLumaKey(st.customWallpaper);
+    if (!forceCheck && st.wallpaperSavedKey === curKey) return;
+    if (st.wallpaperSavedKey === curKey) return;
+    saveWallpaperToVault(st.customWallpaper, st.customWallpaperType, st.wallpaperPosition, elapsed);
+  }
+
+  function setCustomWallpaper(src, mediaType, opts) {
+    // Before replacing, silently archive the previous wallpaper if it was used >= 24h
+    maybeAutoSaveWallpaper(true);
+    st.customWallpaper = src;
+    st.customWallpaperType = mediaType === 'video' ? 'video' : 'image';
+    st.wallpaperId = 'custom';
+    if (opts && opts.fromSaved) {
+      st.wallpaperSavedKey = getWpLumaKey(src);
+      st.wallpaperSetAt = Date.now();
+      if (opts.position) st.wallpaperPosition = opts.position;
+    } else {
+      st.wallpaperSetAt = Date.now();
+      st.wallpaperSavedKey = '';
+    }
+    saveState(cfg.storageKey, st, cfg.bridgeUrl);
+    applyThemeAndWallpaper();
+    if (panelOpen) renderPanel();
+  }
+
   function applyImageElementAsWallpaper(img) {
     const src = compressImageElement(img);
     if (!src) return false;
-    st.customWallpaper = src;
-    st.wallpaperId = 'custom';
-    saveState(cfg.storageKey, st);
-    applyThemeAndWallpaper();
-    if (panelOpen) renderPanel();
+    setCustomWallpaper(src, 'image');
     return true;
   }
 
@@ -671,6 +763,26 @@ function mount(ctx) {
         '</div>'
       : '';
 
+    const savedWpsHtml = savedWallpapers.length > 0
+      ? '<div class="mavity-chat-imgs-wrap">' +
+          '<div class="mavity-chat-imgs-label">' + t('savedWallpapers') + ' (' + savedWallpapers.length + ')</div>' +
+          '<div class="mavity-chat-imgs-grid">' +
+            savedWallpapers.map((item) => {
+              const isSel = st.wallpaperId === 'custom' && st.customWallpaper === item.url;
+              const isVid = item.mediaType === 'video';
+              const bgStyle = isVid ? '' : 'background-image:url(&quot;' + String(item.url || '').replace(/"/g, '&quot;') + '&quot;)';
+              const vidBadge = isVid ? '<span class="mavity-saved-wp-vid-badge">VIDEO</span>' : '';
+              return (
+                '<div class="mavity-saved-wp-tile' + (isSel ? ' mavity-selected' : '') + '" data-saved-wp-id="' + item.id + '" style="' + bgStyle + '">' +
+                  vidBadge +
+                  '<button type="button" class="mavity-saved-wp-del" data-del-saved-wp="' + item.id + '" title="' + t('removeSaved') + '">×</button>' +
+                '</div>'
+              );
+            }).join('') +
+          '</div>' +
+        '</div>'
+      : '';
+
     panel._mavityChatImages = chatImages;
 
     const curMode = st.colorMode || 'auto';
@@ -707,6 +819,7 @@ function mount(ctx) {
         '<div class="mavity-tp-row">' +
           '<button type="button" class="mavity-tp-btn" style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px" data-action="upload-file">' + ctx.icon('upload', { size: 13 }) + '<span>' + t('uploadLocal') + '</span></button>' +
         '</div>' +
+        savedWpsHtml +
         chatImgsHtml +
       '</div>' +
       '<div class="mavity-tp-section">' +
@@ -758,7 +871,10 @@ function mount(ctx) {
     panelOpen = Boolean(open);
     panel.classList.toggle('mavity-panel-open', panelOpen);
     fab.classList.toggle('mavity-open', panelOpen);
-    if (panelOpen) renderPanel();
+    if (panelOpen) {
+      renderPanel();
+      fetchSavedWallpapers();
+    }
   }
 
   fab.addEventListener('click', (ev) => {
@@ -767,8 +883,34 @@ function mount(ctx) {
   });
 
   panel.addEventListener('click', (ev) => {
-    const target = ev.target.closest('[data-color-mode], [data-wp-pos], [data-ss-min], [data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
+    const target = ev.target.closest('[data-del-saved-wp], [data-saved-wp-id], [data-color-mode], [data-wp-pos], [data-ss-min], [data-theme-id], [data-wp-id], [data-chat-img-idx], [data-action]');
     if (!target) return;
+
+    const delSavedId = target.getAttribute('data-del-saved-wp');
+    if (delSavedId) {
+      ev.stopPropagation();
+      if (cfg.bridgeUrl) {
+        fetch(cfg.bridgeUrl + '/api/wallpaper/saved/' + encodeURIComponent(delSavedId), { method: 'DELETE' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data && data.ok && Array.isArray(data.items)) {
+              savedWallpapers = data.items;
+              renderPanel();
+            }
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+
+    const savedWpId = target.getAttribute('data-saved-wp-id');
+    if (savedWpId) {
+      const item = savedWallpapers.find((x) => x.id === savedWpId);
+      if (item && item.url) {
+        setCustomWallpaper(item.url, item.mediaType || 'image', { fromSaved: true, position: item.position });
+      }
+      return;
+    }
 
     const colorMode = target.getAttribute('data-color-mode');
     if (colorMode) {
@@ -816,6 +958,7 @@ function mount(ctx) {
 
     const wpId = target.getAttribute('data-wp-id');
     if (wpId) {
+      maybeAutoSaveWallpaper(true);
       st.wallpaperId = wpId;
       saveState(cfg.storageKey, st);
       applyThemeAndWallpaper();
@@ -833,12 +976,7 @@ function mount(ctx) {
       const input = panel.querySelector('#mavity-wp-url');
       const url = input ? input.value.trim() : '';
       if (url) {
-        st.customWallpaper = url;
-        st.customWallpaperType = isVideoUrl(url) ? 'video' : 'image';
-        st.wallpaperId = 'custom';
-        saveState(cfg.storageKey, st);
-        applyThemeAndWallpaper();
-        renderPanel();
+        setCustomWallpaper(url, isVideoUrl(url) ? 'video' : 'image');
       }
     } else if (action === 'preview-screensaver') {
       if (resolveWallpaperInfo().active) {
@@ -902,24 +1040,14 @@ function mount(ctx) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && data.ok && data.url) {
-          st.customWallpaper = data.url;
-          st.customWallpaperType = data.mediaType || (isVideo ? 'video' : 'image');
-          st.wallpaperId = 'custom';
-          saveState(cfg.storageKey, st);
-          applyThemeAndWallpaper();
-          renderPanel();
+          setCustomWallpaper(data.url, data.mediaType || (isVideo ? 'video' : 'image'));
           ctx.log('Applied dynamic wallpaper:', file.name);
           return;
         }
       }
 
       const dataUrl = await readAndCompressImage(file);
-      st.customWallpaper = dataUrl;
-      st.customWallpaperType = 'image';
-      st.wallpaperId = 'custom';
-      saveState(cfg.storageKey, st);
-      applyThemeAndWallpaper();
-      renderPanel();
+      setCustomWallpaper(dataUrl, 'image');
       ctx.log('Applied local wallpaper:', file.name);
     } catch (err) {
       console.error('[Mavity][theme-studio] Failed to load local wallpaper:', err);
@@ -1307,6 +1435,9 @@ function mount(ctx) {
   document.body.appendChild(imgActionBtn);
 
   applyThemeAndWallpaper();
+  fetchSavedWallpapers();
+  const wpAutoSaveInitTimer = setTimeout(() => maybeAutoSaveWallpaper(false), 3000);
+  const wpAutoSaveInterval = setInterval(() => maybeAutoSaveWallpaper(false), 15 * 60 * 1000);
 
   // If Antigravity restarted on a fresh random localhost port (empty localStorage),
   // automatically restore the user's saved theme from local-bridge.
@@ -1333,6 +1464,10 @@ function mount(ctx) {
     exitScreensaver: () => exitScreensaver(),
     listThemes: () => THEMES.map((t) => ({ id: t.id, name: t.name, mode: t.mode })),
     listWallpapers: () => WALLPAPERS.map((w) => ({ id: w.id, name: w.name })),
+    listSavedWallpapers: () => savedWallpapers.slice(),
+    saveCurrentWallpaperNow: () => (st.wallpaperId === 'custom' && st.customWallpaper
+      ? saveWallpaperToVault(st.customWallpaper, st.customWallpaperType, st.wallpaperPosition, Date.now() - (Number(st.wallpaperSetAt) || Date.now()))
+      : Promise.resolve(false)),
     setTheme(themeId) {
       if (!THEMES.some((t) => t.id === themeId)) return false;
       st.themeId = themeId;
@@ -1384,6 +1519,8 @@ function mount(ctx) {
     cleanup() {
       clearTimeout(hideActionTimer);
       clearTimeout(screensaverCleanupTimer);
+      clearTimeout(wpAutoSaveInitTimer);
+      clearInterval(wpAutoSaveInterval);
       clearInterval(screensaverIdleTimer);
       if (holeRaf) cancelAnimationFrame(holeRaf);
       if (holeResizeObserver) holeResizeObserver.disconnect();

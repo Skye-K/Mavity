@@ -675,6 +675,71 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
   border-color: var(--primary, #2f75c3);
 }
 
+.mavity-saved-wp-tile {
+  position: relative;
+  height: 48px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border, rgba(10, 10, 12, 0.1));
+  background-color: var(--muted, rgba(10, 10, 12, 0.08));
+  background-size: cover;
+  background-position: center;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.mavity-saved-wp-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary, #2f75c3);
+}
+
+.mavity-saved-wp-tile.mavity-selected {
+  border-color: var(--primary, #2f75c3);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary, #2f75c3) 32%, transparent);
+}
+
+.mavity-saved-wp-vid-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.58);
+  pointer-events: none;
+}
+
+.mavity-saved-wp-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+
+.mavity-saved-wp-tile:hover .mavity-saved-wp-del {
+  opacity: 1;
+}
+
+.mavity-saved-wp-del:hover {
+  background: rgba(220, 38, 38, 0.9);
+}
+
 /* Floating non-destructive hover action over chat images */
 #mavity-img-wp-action {
   position: fixed;
