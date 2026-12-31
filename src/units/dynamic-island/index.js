@@ -232,15 +232,20 @@ function mergeReduxLiveTasks(live, blocked, activeId, activeBlockerReason) {
   const indexes = ts.indexes || {};
   const waitingSet = new Set(toIdList(indexes.hasWaitingSteps));
   const activeSet = new Set(toIdList(indexes.active).concat(toIdList(ts.pendingWorking)));
+  const topLevelList = toIdList(indexes.topLevel);
+  const topLevelSet = topLevelList.length > 0 ? new Set(topLevelList) : null;
 
   // Also check waitingSet entries
   const candidateIds = new Set([...waitingSet, ...activeSet]);
   for (const id of candidateIds) {
     if (!id) continue;
+    // Skip internal child subagent trajectories (they roll up into their parent conversation's subagent indicator)
+    if (topLevelSet && !topLevelSet.has(id) && !live.has(id)) continue;
     if (id === activeId && activeBlockerReason) continue;
     if (blocked.has(id)) continue;
 
     const sum = summaries[id];
+    if (sum && sum.forkParentConversationId && !live.has(id)) continue;
     const title = (sum && (sum.summary || (sum.annotations && sum.annotations.title))) ||
       (live.get(id) && live.get(id).title) ||
       'Conversation';
@@ -375,6 +380,9 @@ function mount(ctx) {
     if (/^\[IDE\]|\bIDE\b/i.test(combined)) return ctx.icon('terminal', { size: 12 });
     return '<span class="mavity-di-wave"><i></i><i></i><i></i></span>';
   }
+
+  // Defensive idempotency: remove any stray dock before creating a new one
+  document.querySelectorAll('#mavity-island-dock').forEach((el) => el.remove());
 
   // Build persistent Split-Island DOM structure ONCE (Dock -> Main Island + Perfect-Circle Satellite Bubble)
   const dock = document.createElement('div');
@@ -561,7 +569,7 @@ function mount(ctx) {
         const mode = cfg.desktopMode || 'background';
         if (mode === 'off') {
           setHandoffState(false);
-        } else if (document.hidden || data.desktopVisible) {
+        } else if (mode === 'always' || document.hidden || data.desktopVisible) {
           setHandoffState(true);
         } else {
           setHandoffState(false);
@@ -891,11 +899,12 @@ function mount(ctx) {
     }
   }
   function onVisibilityOrFocus() {
-    if ((cfg.desktopMode || 'background') === 'off') {
+    const mode = cfg.desktopMode || 'background';
+    if (mode === 'off') {
       setHandoffState(false);
       return;
     }
-    if (document.hidden) {
+    if (mode === 'always' || document.hidden) {
       setHandoffState(true);
     } else {
       // Force layout commit while tucked at -28px/opacity:0, then release on next frame for a clean spring drop-in

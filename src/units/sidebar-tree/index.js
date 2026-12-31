@@ -155,7 +155,7 @@ function createFolderElement({ key, label, count, level, collapsed, y, indentCla
 /**
  * Clean all Mavity classes, custom properties, and synthetic folder nodes from a list container.
  */
-function clearLayout(listContainer) {
+function clearLayout(listContainer, clearPinnedTags = false) {
   if (!listContainer) return;
 
   listContainer.classList.remove('mavity-managed-list');
@@ -171,6 +171,12 @@ function clearLayout(listContainer) {
     row.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
     row.style.removeProperty('--mavity-y');
   });
+
+  if (clearPinnedTags) {
+    listContainer.querySelectorAll('[data-mavity-proj]').forEach((el) => {
+      el.removeAttribute('data-mavity-proj');
+    });
+  }
 }
 
 let state = null;
@@ -723,6 +729,25 @@ function mount(ctx) {
     return { nodes: sortedFolders.concat(plainNodes), hasFolders: true };
   }
 
+  function tagPinnedProjectPills(list) {
+    if (!cfg.enablePinnedProjectGrouping || !list) return;
+    const pinnedDomRows = list.querySelectorAll('[data-testid="conversation-row-sidebar"][data-pinned="true"][data-cascade-id]');
+    if (pinnedDomRows.length === 0) return;
+    const cascadeProjectMap = resolveCascadeProjectMap();
+    pinnedDomRows.forEach((rowEl) => {
+      const cid = rowEl.getAttribute('data-cascade-id');
+      const projName = cid ? cascadeProjectMap.get(cid) : '';
+      if (projName) {
+        if (rowEl.getAttribute('data-mavity-proj') !== projName) {
+          rowEl.setAttribute('data-mavity-proj', projName);
+        }
+        if (rowEl.hasAttribute('title')) rowEl.removeAttribute('title');
+      } else {
+        rowEl.removeAttribute('data-mavity-proj');
+      }
+    });
+  }
+
   function applyTree() {
     if (applying) return;
     const sc = selectors.getScrollContainer();
@@ -731,9 +756,13 @@ function mount(ctx) {
 
     applying = true;
     try {
-      // Only activate in Projects view; restore native layout in Idle/other views
+      // Always tag visible Pinned conversations FIRST — independent of whether "Projects" header
+      // is currently mounted in the virtualizer viewport (e.g. when scrolled to top with 20+ pinned chats)
+      tagPinnedProjectPills(list);
+
+      // Only activate folder tree in Projects view; restore native layout in Idle/other views
       if (!selectors.isProjectsViewActive(list)) {
-        clearLayout(list);
+        clearLayout(list, false);
         ctx.debug('Projects view not active; native layout preserved.');
         return;
       }
@@ -771,25 +800,8 @@ function mount(ctx) {
       }
       const offscreenTail = Math.max(0, nativeListHeight - nativeRenderedBottom);
 
-      // Detect Pinned section before Projects section (for Pinned-by-Project folder grouping)
-      const pinnedSectionIdx = classified.findIndex(
-        (r, i) => i < projectsSectionIdx && r.type === 'section' && r.sectionId === 'pinned-section-header'
-      );
-      const pinnedConvs = [];
-      const pinnedSpacers = [];
-      if (pinnedSectionIdx !== -1 && cfg.enablePinnedProjectGrouping) {
-        for (let i = pinnedSectionIdx + 1; i < projectsSectionIdx; i++) {
-          if (classified[i].type === 'conversation') pinnedConvs.push(classified[i]);
-          else pinnedSpacers.push(classified[i]);
-        }
-      }
-      const cascadeProjectMap = pinnedConvs.length > 0 ? resolveCascadeProjectMap() : new Map();
-      const pinnedTree = buildPinnedProjectNodes(pinnedConvs, cascadeProjectMap);
-      const hasPinnedFolders = pinnedTree.hasFolders;
-
-      // Rows strictly before Pinned (or before/including Projects when Pinned isn't grouped) remain untouched
-      const untouchedEnd = hasPinnedFolders ? pinnedSectionIdx : projectsSectionIdx;
-      for (let i = 0; i <= untouchedEnd; i++) {
+      // Rows strictly before or including the Projects header remain at exact native coordinates
+      for (let i = 0; i <= projectsSectionIdx; i++) {
         const el = classified[i].el;
         el.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
         el.style.removeProperty('--mavity-y');
@@ -837,13 +849,18 @@ function mount(ctx) {
       // Build tree model
       const topNodes = buildProjectNodes(projectBlocks);
       const hasAnyVirtualFolder =
-        hasPinnedFolders ||
         topNodes.some((n) => n.kind === 'project-group') ||
         projectBlocks.some((b) => buildConversationNodes(b).some((cn) => cn.kind === 'conv-group'));
 
       if (!hasAnyVirtualFolder) {
-        clearLayout(list);
-        // Still attach lightweight per-project toggle buttons so users can force-enable subfolders on any workspace
+        // Clear only layout transforms, keeping zero-displacement Pinned project pills intact
+        list.classList.remove('mavity-managed-list');
+        list.style.removeProperty('--mavity-list-height');
+        list.querySelectorAll(selectors.SELECTORS.mavityNodes).forEach((n) => n.remove());
+        list.querySelectorAll('.mavity-managed-row, .mavity-hidden-row, .mavity-indent-1, .mavity-indent-2').forEach((r) => {
+          r.classList.remove('mavity-managed-row', 'mavity-hidden-row', 'mavity-indent-1', 'mavity-indent-2');
+          r.style.removeProperty('--mavity-y');
+        });
         if (projectBlocks.length > 0) {
           const btnFrag = document.createDocumentFragment();
           for (const b of projectBlocks) {
@@ -853,7 +870,7 @@ function mount(ctx) {
           }
           list.appendChild(btnFrag);
         }
-        ctx.debug('No matching group prefixes found; keeping native layout with per-project toggles.');
+        ctx.debug('No matching group prefixes found; keeping native layout with Pinned project pills.');
         return;
       }
 
@@ -862,63 +879,12 @@ function mount(ctx) {
 
       const projectsHeader = classified[projectsSectionIdx];
       let cursorY = projectsHeader.nativeY + projectsHeader.height;
-      let pinnedDeltaY = 0;
       const fragment = document.createDocumentFragment();
-
-      // Lay out Pinned conversations grouped by Project folders (matching Projects view hierarchy)
-      if (hasPinnedFolders && pinnedSectionIdx !== -1) {
-        const pinnedHeader = classified[pinnedSectionIdx];
-        cursorY = pinnedHeader.nativeY + pinnedHeader.height;
-
-        for (const pNode of pinnedTree.nodes) {
-          if (pNode.kind === 'pinned-conv') {
-            setRowPosition(pNode.row.el, cursorY, '');
-            cursorY += pNode.row.height;
-          } else if (pNode.kind === 'pinned-proj-group') {
-            const groupCollapsed = isCollapsed(pNode.key);
-            const folderEl = createFolderElement({
-              key: pNode.key,
-              label: pNode.label,
-              count: pNode.items.length,
-              level: 'project',
-              collapsed: groupCollapsed,
-              y: cursorY,
-              indentClass: '',
-              onToggle: toggleFolder,
-              iconFn: ctx.icon
-            });
-            fragment.appendChild(folderEl);
-            cursorY += FOLDER_HEIGHT_PROJECT;
-
-            for (const cRow of pNode.items) {
-              if (groupCollapsed) {
-                hideRow(cRow.el);
-              } else {
-                setRowPosition(cRow.el, cursorY, 'mavity-indent-1');
-                cursorY += cRow.height;
-              }
-            }
-          }
-        }
-
-        for (const sp of pinnedSpacers) {
-          setRowPosition(sp.el, cursorY, '');
-          cursorY += sp.height;
-        }
-
-        // Position the "Projects" section header right below the Pinned section
-        setRowPosition(projectsHeader.el, cursorY, '');
-        pinnedDeltaY = cursorY - projectsHeader.nativeY;
-        cursorY += projectsHeader.height;
-      }
 
       // Preserve virtualizer offset when rows between Projects header and first mounted child are unmounted offscreen
       const firstContentRow = leadingOrphans[0] || (projectBlocks[0] && projectBlocks[0].header) || null;
-      if (firstContentRow) {
-        const expectedFirstY = firstContentRow.nativeY + pinnedDeltaY;
-        if (expectedFirstY > cursorY) {
-          cursorY = expectedFirstY;
-        }
+      if (firstContentRow && firstContentRow.nativeY > cursorY) {
+        cursorY = firstContentRow.nativeY;
       }
 
       // Lay out any leading orphan rows (if virtual scroll started mid-project)
@@ -1042,7 +1008,81 @@ function mount(ctx) {
     }, cfg.debounceMs);
   }
 
+  // Custom theme-adaptive hover tooltip for Pinned project pills
+  const projTooltip = document.createElement('div');
+  projTooltip.id = 'mavity-proj-tooltip';
+  document.body.appendChild(projTooltip);
+
+  let tooltipTimer = null;
+  let hoveredPinnedRow = null;
+
+  function hideProjTooltip() {
+    clearTimeout(tooltipTimer);
+    hoveredPinnedRow = null;
+    projTooltip.classList.remove('mavity-show');
+  }
+
+  function showProjTooltip(rowEl, projName) {
+    const rect = rowEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const isZh = ctx.locale === 'zh';
+    projTooltip.innerHTML =
+      '<span class="mavity-pt-icon">' + ctx.icon('folder', { size: 13 }) + '</span>' +
+      '<div class="mavity-pt-body">' +
+        '<span class="mavity-pt-label">' + (isZh ? '所属项目' : 'Project') + '</span>' +
+        '<span class="mavity-pt-name"></span>' +
+      '</div>';
+    const nameEl = projTooltip.querySelector('.mavity-pt-name');
+    if (nameEl) nameEl.textContent = projName;
+
+    // Position cleanly above the hovered row (or below if near the top edge)
+    // so it never collides with Antigravity's native hover card on the right.
+    const tooltipW = 240;
+    const left = Math.max(10, Math.min(window.innerWidth - tooltipW - 12, Math.round(rect.left + 8)));
+    const preferAbove = rect.top >= 68;
+    const top = preferAbove
+      ? Math.max(8, Math.round(rect.top - 50))
+      : Math.min(window.innerHeight - 58, Math.round(rect.bottom + 6));
+    projTooltip.style.left = left + 'px';
+    projTooltip.style.top = top + 'px';
+    projTooltip.classList.add('mavity-show');
+  }
+
+  function onSidebarPointerOver(ev) {
+    const target = ev.target;
+    const row = target && target.closest ? target.closest('[data-testid="conversation-row-sidebar"][data-pinned="true"][data-mavity-proj]') : null;
+    if (!row) {
+      if (hoveredPinnedRow) hideProjTooltip();
+      return;
+    }
+    if (row === hoveredPinnedRow) return;
+    hoveredPinnedRow = row;
+    clearTimeout(tooltipTimer);
+    const projName = row.getAttribute('data-mavity-proj') || '';
+    if (!projName) {
+      hideProjTooltip();
+      return;
+    }
+    tooltipTimer = setTimeout(() => {
+      if (hoveredPinnedRow === row && document.contains(row)) {
+        showProjTooltip(row, projName);
+      }
+    }, 180);
+  }
+
+  function onSidebarPointerOut(ev) {
+    if (!hoveredPinnedRow) return;
+    const related = ev.relatedTarget;
+    if (related && hoveredPinnedRow.contains(related)) return;
+    hideProjTooltip();
+  }
+
+  document.addEventListener('mouseover', onSidebarPointerOver, true);
+  document.addEventListener('mouseout', onSidebarPointerOut, true);
+  document.addEventListener('scroll', hideProjTooltip, true);
+
   function onScroll() {
+    hideProjTooltip();
     if (applying || scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = null;
@@ -1135,8 +1175,13 @@ function mount(ctx) {
   state = {
     cleanup() {
       clearTimeout(debounceTimer);
+      clearTimeout(tooltipTimer);
       clearInterval(attachCheckTimer);
       if (scrollRaf) cancelAnimationFrame(scrollRaf);
+      document.removeEventListener('mouseover', onSidebarPointerOver, true);
+      document.removeEventListener('mouseout', onSidebarPointerOut, true);
+      document.removeEventListener('scroll', hideProjTooltip, true);
+      projTooltip.remove();
       if (observer) {
         observer.disconnect();
         observer = null;
@@ -1148,7 +1193,7 @@ function mount(ctx) {
       delete window.__MAVITY_TREE__;
       const sc = selectors.getScrollContainer();
       const list = selectors.getListContainer(sc);
-      clearLayout(list);
+      clearLayout(list, true);
     }
   };
 }

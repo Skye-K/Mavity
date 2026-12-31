@@ -19,11 +19,11 @@
   position: absolute;
   inset: -24px;
   background-size: cover;
-  background-position: center;
+  background-position: var(--mavity-wp-position, 50% 50%);
   background-repeat: no-repeat;
   filter: blur(var(--mavity-wp-blur, 0px));
   transform: scale(1.03);
-  transition: background-image 0.25s ease, filter 0.15s ease;
+  transition: background-image 0.25s ease, background-position 0.2s ease, filter 1.2s ease, transform 1.5s cubic-bezier(0.38, 0.04, 0.22, 1);
 }
 
 #mavity-wallpaper-layer .mavity-wp-media.mavity-wp-live {
@@ -43,10 +43,12 @@
   width: calc(100% + 48px);
   height: calc(100% + 48px);
   object-fit: cover;
+  object-position: var(--mavity-wp-position, 50% 50%);
   filter: blur(var(--mavity-wp-blur, 0px));
   transform: scale(1.03);
   display: none;
   pointer-events: none;
+  transition: filter 1.2s ease, transform 1.5s cubic-bezier(0.38, 0.04, 0.22, 1);
 }
 
 #mavity-wallpaper-layer .mavity-wp-video.mavity-wp-video-active {
@@ -57,7 +59,9 @@
   position: absolute;
   inset: 0;
   background: var(--mavity-wp-scrim, rgba(0, 0, 0, 0.16));
-  transition: background 0.2s ease;
+  backdrop-filter: blur(var(--mavity-wp-scrim-blur, 0px)) saturate(1.18);
+  -webkit-backdrop-filter: blur(var(--mavity-wp-scrim-blur, 0px)) saturate(1.18);
+  transition: background 1.5s cubic-bezier(0.4, 0, 0.2, 1), backdrop-filter 1.5s cubic-bezier(0.4, 0, 0.2, 1), -webkit-backdrop-filter 1.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 html[data-mavity-wallpaper-active="true"] body {
@@ -67,6 +71,178 @@ html[data-mavity-wallpaper-active="true"] body {
 html[data-mavity-wallpaper-active="true"] body > #root {
   position: relative;
   z-index: 1;
+}
+
+/* Seamless full-window frost lives on #mavity-wallpaper-layer .mavity-wp-scrim
+ * (so top titlebar, chat pane, and bottom bar share one continuous glass surface
+ * with zero seams). Sidebar adds a subtle depth tint + hairline divider. */
+html[data-mavity-wallpaper-active="true"] [data-testid="conversation-list-sidebar"] {
+  background: var(--mavity-wp-sidebar-bg, rgba(13, 15, 21, 0.32)) !important;
+  border-right: 1px solid var(--mavity-wp-border, rgba(255, 255, 255, 0.08)) !important;
+}
+
+html[data-mavity-wallpaper-active="true"] [data-testid="conversation-view"] {
+  background: transparent !important;
+}
+
+html[data-mavity-wallpaper-active="true"] [data-testid="agent-input-box"],
+html[data-mavity-wallpaper-active="true"] [data-testid="user-message"] {
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="dark"] [data-testid="conversation-list-sidebar"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="dark"] [data-testid="planner-response-text"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="dark"] [data-markdown-root] {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="light"] [data-testid="conversation-list-sidebar"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="light"] [data-testid="planner-response-text"],
+html[data-mavity-wallpaper-active="true"][data-mavity-theme-mode="light"] [data-markdown-root] {
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.42);
+}
+
+html[data-mavity-theme-mode="dark"] [data-markdown-root] a,
+html[data-mavity-theme-mode="dark"] [data-testid="planner-response-text"] a {
+  color: var(--link, #7dd3fc) !important;
+}
+
+.mavity-tp-auto-hint {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--secondary-foreground, #3f3f46);
+  background: color-mix(in srgb, var(--primary, #2f75c3) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary, #2f75c3) 22%, transparent);
+}
+
+.mavity-tp-seg-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.mavity-tp-ss-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ============================================================================
+ * Wallpaper Screensaver Mode — 4-Way Edge Glide-Out & Full HD Wallpaper Showcase
+ * ============================================================================ */
+/* Wake-up (appearing): gentle, unhurried ease-in-out reveal */
+[data-mavity-ss] {
+  transition:
+    transform 1.6s cubic-bezier(0.38, 0.04, 0.22, 1),
+    opacity 1.5s cubic-bezier(0.37, 0, 0.63, 1) !important;
+  will-change: transform, opacity;
+}
+
+/* Entering screensaver (disappearing): smooth, natural glide-out */
+html[data-mavity-screensaver="true"] [data-mavity-ss] {
+  transition:
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="left"] {
+  transform: translate3d(-112%, 0, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="right"] {
+  transform: translate3d(112%, 0, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="top"] {
+  transform: translate3d(0, -125%, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="bottom"] {
+  transform: translate3d(0, 125%, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+[data-mavity-ss="center"] {
+  transition: opacity 1.65s cubic-bezier(0.38, 0.04, 0.22, 1) !important;
+  will-change: opacity;
+}
+
+html[data-mavity-screensaver="true"] [data-mavity-ss="center"],
+html[data-mavity-screensaver="true"] [data-testid="load-older-messages-button"],
+html[data-mavity-screensaver="true"] button[aria-label*="Scroll to top" i],
+html[data-mavity-screensaver="true"] button[aria-label*="回到顶部"],
+html[data-mavity-screensaver="true"] button[aria-label*="滚动到顶部"],
+html[data-mavity-screensaver="true"] button[aria-label*="返回顶部"],
+html[data-mavity-screensaver="true"] button[title*="Scroll to top" i],
+html[data-mavity-screensaver="true"] button[title*="滚动到顶部"],
+html[data-mavity-screensaver="true"] button[title*="返回顶部"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Glide Mavity's own chrome cleanly out to its nearest edge */
+html[data-mavity-screensaver="true"] #mavity-island-dock {
+  transform: translateX(-50%) translateY(-140px) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+#mavity-bottom-dock {
+  transition: transform 1.6s cubic-bezier(0.38, 0.04, 0.22, 1), opacity 1.45s cubic-bezier(0.37, 0, 0.63, 1);
+}
+
+html[data-mavity-screensaver="true"] #mavity-bottom-dock,
+html[data-mavity-screensaver="true"] #mavity-status-badge,
+html[data-mavity-screensaver="true"] #mavity-theme-panel,
+html[data-mavity-screensaver="true"] .mavity-panel-open {
+  transform: translate3d(0, 140%, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.8s ease !important;
+}
+
+#mavity-outline-fab {
+  transition: transform 1.6s cubic-bezier(0.38, 0.04, 0.22, 1), opacity 1.45s cubic-bezier(0.37, 0, 0.63, 1), border-color 0.16s ease;
+}
+
+html[data-mavity-screensaver="true"] #mavity-outline-fab,
+html[data-mavity-screensaver="true"] #mavity-outline-panel {
+  transform: translate3d(130%, 0, 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.8s ease !important;
+}
+
+/* Clear frosted veil & scrim during screensaver so the pure HD wallpaper shines */
+html[data-mavity-screensaver="true"] [data-testid="conversation-view"],
+html[data-mavity-screensaver="true"] [data-testid="conversation-list-sidebar"] {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: transparent !important;
+}
+
+html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-media,
+html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-video {
+  filter: blur(0px) !important;
+  transform: scale(1.055);
+}
+
+html[data-mavity-screensaver="true"] #mavity-wallpaper-layer .mavity-wp-scrim {
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.28) 100%) !important;
+  backdrop-filter: blur(0px) saturate(1) !important;
+  -webkit-backdrop-filter: blur(0px) saturate(1) !important;
 }
 
 /* Crisp dark-theme text & surface contrast even when Antigravity host is in Light mode */
@@ -497,6 +673,71 @@ html[data-mavity-theme-mode="dark"] [contenteditable="true"] {
 .mavity-chat-img-tile:hover {
   transform: translateY(-1px);
   border-color: var(--primary, #2f75c3);
+}
+
+.mavity-saved-wp-tile {
+  position: relative;
+  height: 48px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border, rgba(10, 10, 12, 0.1));
+  background-color: var(--muted, rgba(10, 10, 12, 0.08));
+  background-size: cover;
+  background-position: center;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.mavity-saved-wp-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary, #2f75c3);
+}
+
+.mavity-saved-wp-tile.mavity-selected {
+  border-color: var(--primary, #2f75c3);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary, #2f75c3) 32%, transparent);
+}
+
+.mavity-saved-wp-vid-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.58);
+  pointer-events: none;
+}
+
+.mavity-saved-wp-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+
+.mavity-saved-wp-tile:hover .mavity-saved-wp-del {
+  opacity: 1;
+}
+
+.mavity-saved-wp-del:hover {
+  background: rgba(220, 38, 38, 0.9);
 }
 
 /* Floating non-destructive hover action over chat images */

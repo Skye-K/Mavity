@@ -38,6 +38,8 @@ const WATCHED_MD_FILE = path.join(DATA_DIR, 'watched-markdown.json');
 const PATH_MAP_FILE = path.join(DATA_DIR, 'project-paths.json');
 const LAN_CLIENTS_FILE = path.join(DATA_DIR, 'lan-clients.json');
 const WALLPAPER_META_FILE = path.join(DATA_DIR, 'custom-wallpaper.json');
+const SAVED_WALLPAPERS_DIR = path.join(DATA_DIR, 'wallpapers');
+const SAVED_WALLPAPERS_INDEX = path.join(SAVED_WALLPAPERS_DIR, 'index.json');
 const CAL_SYNC_STATE_FILE = path.join(DATA_DIR, 'calendar-sync-state.json');
 
 function hashReminderItem(item) {
@@ -1264,6 +1266,170 @@ function startLocalBridge(config = {}) {
           'Cache-Control': 'no-cache'
         });
         return fs.createReadStream(meta.filePath).pipe(res);
+      }
+
+      // --- Saved Wallpapers Vault (auto-saved after >= 24h of use) ---
+      const listSavedWallpapers = () => {
+        const raw = readJsonSafe(SAVED_WALLPAPERS_INDEX, []);
+        const arr = Array.isArray(raw) ? raw : [];
+        const valid = [];
+        for (const item of arr) {
+          if (!item || !item.id) continue;
+          if (item.filename) {
+            const fp = path.join(SAVED_WALLPAPERS_DIR, item.filename);
+            if (!fs.existsSync(fp)) continue;
+            valid.push({
+              ...item,
+              url: `http://127.0.0.1:${port}/api/wallpaper/saved/${encodeURIComponent(item.filename)}`
+            });
+          } else if (item.sourceUrl) {
+            valid.push({
+              ...item,
+              url: item.sourceUrl
+            });
+          }
+        }
+        return valid;
+      };
+
+      if (req.method === 'GET' && pathname === '/api/wallpaper/saved') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify({ ok: true, items: listSavedWallpapers() }));
+      }
+
+      if (req.method === 'POST' && pathname === '/api/wallpaper/saved') {
+        const body = await readJsonBody(req);
+        const src = String(body.src || '').trim();
+        if (!src) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, error: 'Missing src' }));
+        }
+        fs.mkdirSync(SAVED_WALLPAPERS_DIR, { recursive: true });
+        const extByMime = {
+          'image/jpeg': '.jpg',
+          'image/jpg': '.jpg',
+          'image/png': '.png',
+          'image/webp': '.webp',
+          'image/gif': '.gif',
+          'video/mp4': '.mp4',
+          'video/webm': '.webm',
+          'video/quicktime': '.mp4'
+        };
+        let hash = '';
+        let filename = '';
+        let mime = 'image/jpeg';
+        let mediaType = body.mediaType === 'video' ? 'video' : 'image';
+        let sourceUrl = '';
+
+        const dataMatch = src.match(/^data:([^;]+);base64,(.+)$/i);
+        if (dataMatch) {
+          mime = dataMatch[1].toLowerCase().trim();
+          const buf = Buffer.from(dataMatch[2], 'base64');
+          hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
+          const ext = extByMime[mime] || '.jpg';
+          filename = `wp-${hash}${ext}`;
+          mediaType = mime.startsWith('video/') ? 'video' : 'image';
+          const dest = path.join(SAVED_WALLPAPERS_DIR, filename);
+          if (!fs.existsSync(dest)) fs.writeFileSync(dest, buf);
+        } else if (/^http:\/\/127\.0\.0\.1:\d+\/api\/wallpaper\/current/i.test(src)) {
+          const meta = readJsonSafe(WALLPAPER_META_FILE, null);
+          if (!meta || !meta.filePath || !fs.existsSync(meta.filePath)) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            return res.end(JSON.stringify({ ok: false, error: 'Current wallpaper file not found' }));
+          }
+          const buf = fs.readFileSync(meta.filePath);
+          hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
+          const ext = path.extname(meta.filePath).toLowerCase() || '.jpg';
+          mime = meta.mime || VIDEO_MIMES[ext] || IMAGE_MIMES[ext] || 'application/octet-stream';
+          mediaType = meta.mediaType || (mime.startsWith('video/') ? 'video' : 'image');
+          filename = `wp-${hash}${ext}`;
+          const dest = path.join(SAVED_WALLPAPERS_DIR, filename);
+          if (!fs.existsSync(dest)) fs.writeFileSync(dest, buf);
+        } else {
+          sourceUrl = src;
+          hash = crypto.createHash('sha256').update(src).digest('hex').slice(0, 16);
+          mediaType = /\.(mp4|webm|mov)(\?|#|$)/i.test(src) ? 'video' : mediaType;
+        }
+
+        const existing = readJsonSafe(SAVED_WALLPAPERS_INDEX, []);
+        const arr = Array.isArray(existing) ? existing.filter((x) => x && x.hash !== hash) : [];
+        const entry = {
+          id: 'wp_' + hash,
+          hash,
+          filename: filename || undefined,
+          sourceUrl: sourceUrl || undefined,
+          mime,
+          mediaType,
+          position: ['top', 'center', 'bottom'].includes(body.position) ? body.position : 'center',
+          usedMs: Number(body.usedMs) || 86400000,
+          savedAt: Date.now()
+        };
+        arr.unshift(entry);
+
+        // Cap at 30 saved wallpapers; clean up oldest pruned file
+        while (arr.length > 30) {
+          const removed = arr.pop();
+          if (removed && removed.filename) {
+            try { fs.unlinkSync(path.join(SAVED_WALLPAPERS_DIR, removed.filename)); } catch (_) {}
+          }
+        }
+        writeJsonSafe(SAVED_WALLPAPERS_INDEX, arr);
+
+        const items = listSavedWallpapers();
+        const savedItem = items.find((x) => x.id === entry.id) || entry;
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, item: savedItem, items }));
+      }
+
+      if (req.method === 'GET' && pathname.startsWith('/api/wallpaper/saved/')) {
+        const fname = decodeURIComponent(pathname.slice('/api/wallpaper/saved/'.length));
+        if (!/^[a-zA-Z0-9._-]+$/.test(fname)) {
+          res.writeHead(400, { 'Content-Type': 'text/plain' });
+          return res.end('Invalid filename');
+        }
+        const fp = path.join(SAVED_WALLPAPERS_DIR, fname);
+        if (!fs.existsSync(fp)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          return res.end('Not found');
+        }
+        const stat = fs.statSync(fp);
+        const ext = path.extname(fp).toLowerCase();
+        const mime = VIDEO_MIMES[ext] || IMAGE_MIMES[ext] || 'application/octet-stream';
+        const range = req.headers.range;
+        if (range) {
+          const m = range.match(/bytes=(\d+)-(\d*)/);
+          const start = m ? parseInt(m[1], 10) : 0;
+          const end = m && m[2] ? Math.min(parseInt(m[2], 10), stat.size - 1) : stat.size - 1;
+          res.writeHead(206, {
+            'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': (end - start) + 1,
+            'Content-Type': mime,
+            'Cache-Control': 'public, max-age=86400'
+          });
+          return fs.createReadStream(fp, { start, end }).pipe(res);
+        }
+        res.writeHead(200, {
+          'Content-Length': stat.size,
+          'Accept-Ranges': 'bytes',
+          'Content-Type': mime,
+          'Cache-Control': 'public, max-age=86400'
+        });
+        return fs.createReadStream(fp).pipe(res);
+      }
+
+      if (req.method === 'DELETE' && pathname.startsWith('/api/wallpaper/saved/')) {
+        const targetId = decodeURIComponent(pathname.slice('/api/wallpaper/saved/'.length));
+        const existing = readJsonSafe(SAVED_WALLPAPERS_INDEX, []);
+        const arr = Array.isArray(existing) ? existing : [];
+        const removed = arr.find((x) => x && x.id === targetId);
+        const next = arr.filter((x) => x && x.id !== targetId);
+        if (removed && removed.filename) {
+          try { fs.unlinkSync(path.join(SAVED_WALLPAPERS_DIR, removed.filename)); } catch (_) {}
+        }
+        writeJsonSafe(SAVED_WALLPAPERS_INDEX, next);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, items: listSavedWallpapers() }));
       }
 
       // --- Embedded Browser Encrypted Credential Vault Endpoints ---
