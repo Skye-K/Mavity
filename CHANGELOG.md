@@ -2,6 +2,20 @@
 
 All notable changes to **Mavity** are documented in this file.
 
+## [1.9.0] - 2026-12-31
+### Added
+- **Wallpaper Screensaver Mode (`theme-studio`)**: 4-way edge glide-out screensaver when idle (configurable `Off / 1m / 3m / 5m / 10m`) or triggered instantly via `Alt + Shift + W`. Slides the entire sidebar, top bar, right panels, bottom composer, and Mavity dock cleanly off-edge while smoothly fading out the center conversation and clearing frosted glass to showcase the pure HD wallpaper; wakes smoothly on mouse move or keypress with zero jolt.
+- **Silent 24h Favorite Wallpaper Auto-Save (`theme-studio`, `local-bridge`)**: Automatically and silently archives any custom wallpaper (image, GIF, video, or URL) used for ≥ 24 hours to the local vault (`data/wallpapers/`, SHA-256 deduplicated, up to 30 favorites) with 1-click switching, focal point memory, and hover delete.
+- **Smart Wallpaper Brightness Detection & Focal Point (`theme-studio`)**: Samples uploaded wallpaper luminance automatically so dark photos in Light mode auto-engage high-contrast dark frosted glass; adds `Top / Center / Bottom` focal point framing and a seamless full-window frosted glass veil with zero top/bottom seams.
+
+### Improved
+- **Desktop Dynamic Island First-Click Fluidity (`scripts/desktop-island.ps1`)**: Pre-warms task cards while collapsed, freezes WPF brushes and vector geometries, removes synchronous Win32 polling on click frames (eliminating first-click stutter after long idle), and fixes dark-mode card background contrast.
+- **Sidebar Pinned Project Pills & Custom Hover Card (`sidebar-tree`)**: Replaced `+450px` virtualizer-shifting Pinned folders with zero-displacement CSS project pills (`::after`) and a custom theme-adaptive project hover card positioned cleanly above the hovered row (zero overlap with Antigravity's native hover card).
+
+### Fixed
+- **Sidebar Virtual Scroll & Pill Visibility (`sidebar-tree`)**: Eliminated scroll bounce and missing conversations in the Pinned list, kept project pills visible when scrolled to the very top, and faded pills cleanly on row hover.
+- **Dynamic Island Layout, Subagents & Anti-Double-Island (`dynamic-island`, `scripts/desktop-island.ps1`)**: Enforced Win32 foreground precedence over stale `windowHidden` (preventing double islands on login/account-switch screens), added `flex-shrink: 0` to prevent squashed task cards with 7+ tasks, filtered child subagent trajectories via `indexes.topLevel`, and cleared Chinese `Scroll to Top` buttons below the Dynamic Island.
+
 ## [1.8.0] - 2026-12-28
 ### Added
 - **Live Quota Monitor (`quota-monitor`)**: Real-time multi-pool quota dashboard (`Gemini 5h / Weekly`, `Claude & GPT 5h / Weekly`) reading directly from Antigravity's Redux `modelQuotaApi` & `userStatus` with exact reset countdowns, burn-rate estimates, warning/critical color alerts, and automatic per-account isolation.
